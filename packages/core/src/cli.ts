@@ -31,7 +31,7 @@
 //                (new … --zotero <collection key> links a new project's library to that collection)
 //   scidesk areas                                    the main areas a user can choose (first start, Settings)
 //   scidesk style <dir> <style> [--article main]     choose an article's style (id, file or name)
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { appLocalDataDir, readAsset, NodeFs, NodeStore, nodeRasterizer, nodeResources, nodeTypstCompiler, scideskPdfBinary } from "./node-fs.ts";
 import { exportPdf, manuscriptTypst, type PdfStandard } from "./typst-export.ts";
@@ -57,7 +57,8 @@ import { compareVersions, currentFiles, restoreSnapshot } from "./history.ts";
 import { defaultBlindReplacement, setBlindOmitted, setBlindReplacement } from "./blinding.ts";
 import { titlePageModel } from "./title-page.ts";
 import { sectionNumberingOf, sectionNumbers, setSectionNumbering, type SectionNumbering } from "./sections.ts";
-import { copyState, knownJournals, profileIssues, setArticleJournal, storedProfile, storedProfiles, writeProjectJournal } from "./journal-profiles.ts";
+import { copyState, knownJournals, newProfile, profileIssues, saveStoredProfile, saveStoredReview, setArticleJournal, storedGuide, storedProfile, storedProfiles, storedReview, writeProjectJournal } from "./journal-profiles.ts";
+import { changedData, journalPackageZip, readJournalResponse } from "./llm-journal.ts";
 import type { JournalProfileFile, PMNode } from "@scidesk/formats";
 
 const [cmd, dir, ...rest] = process.argv.slice(2);
@@ -80,6 +81,37 @@ async function main() {
     for (const a of AREAS) console.log(`${a.id.padEnd(26)} ${a.group.padEnd(9)} ${String(a.openalex).padEnd(5)} ${a.name.en} / ${a.name.es}`);
     return;
   }
+  if (cmd === "journal-package" || cmd === "journal-answer") {
+    // record 0106: a profile of this computer (or SciDesk's), as a package for an LLM, and its answer back
+    const all = process.argv.slice(3);
+    const flag = (name: string) => { const i = all.indexOf(`--${name}`); return i >= 0 ? all[i + 1] : undefined; };
+    const args = all.filter((a, i) => !a.startsWith("--") && !all[i - 1]?.startsWith("--"));
+    const store = new NodeStore(flag("store") ?? appLocalDataDir());
+    const id = args[0];
+    const entry = JOURNAL_CATALOG.find((j) => j.id === id);
+    const profile: JournalProfileFile | null = id ? (await storedProfile(store, id)) ?? (entry?.profile ? JSON.parse(await readAsset(`journals/${entry.profile}`)) : entry ? newProfile({ title: entry.title, from: entry }) : null) : null;
+    if (!profile) throw new Error(`usage: scidesk ${cmd} <profile id> ${cmd === "journal-package" ? "[--guide guide.txt] [--lang es|en] [--out package.zip]" : "<answer file>"} [--store <dir>]`);
+    if (cmd === "journal-package") {
+      const guide = flag("guide") ? await readFile(flag("guide")!, "utf8") : await storedGuide(store, profile.id);
+      const { bytes, manifest } = await journalPackageZip(profile, { guide, lang: flag("lang") === "en" ? "en" : "es", generator: "SciDesk CLI" });
+      const out = flag("out") ?? `paquete-llm-perfil-${profile.id}.zip`;
+      await writeFile(out, bytes);
+      await saveStoredReview(store, profile.id, { ...(await storedReview(store, profile.id)), packageId: manifest.id });
+      console.log(`${out}: level ${manifest.level}, ${manifest.contents.map((c) => c.path).join(", ")}`);
+    } else {
+      if (!args[1]) throw new Error(`usage: scidesk journal-answer <profile id> <answer file> [--store <dir>]`);
+      const review = await storedReview(store, profile.id);
+      const r = await readJournalResponse(new Uint8Array(await readFile(args[1])), profile, review.packageId);
+      const changed = changedData(profile, r.profile);
+      await saveStoredProfile(store, r.profile);
+      await saveStoredReview(store, profile.id, { ...review, pending: [...review.pending.filter((x) => !changed.some((c) => c.path === x.path)), ...changed] });
+      for (const c of changed) console.log(`to review  ${c.path}${"before" in c ? `  (before: ${JSON.stringify(c.before)})` : ""}`);
+      for (const i of r.issues) console.log(`${i.code.padEnd(11)}${i.path ?? ""}${i.detail ? `  ${i.detail}` : ""}`);
+      for (const n of r.notes) console.log(`note       ${n}`);
+      console.log(`${profile.id}: saved on this computer; ${changed.length} data to review in the Journal view`);
+    }
+    return;
+  }
   if (cmd === "journals") {
     const all = process.argv.slice(3);
     const i = all.indexOf("--area");
@@ -96,7 +128,7 @@ async function main() {
     return;
   }
   if (!cmd || !dir) {
-    console.log("usage: scidesk <new|add-article|journal|zotero|table-words|section-numbering|demo|from-word|check|export|import|refs|library|ref-delete|style|authors|recover|ignore|show|comments|history|snapshot|compare|restore> <project folder> …  |  scidesk styles  |  scidesk journals  |  scidesk areas  |  scidesk zotero-collections");
+    console.log("usage: scidesk <new|add-article|journal|zotero|table-words|section-numbering|demo|from-word|check|export|import|refs|library|ref-delete|style|authors|recover|ignore|show|comments|history|snapshot|compare|restore> <project folder> …  |  scidesk styles  |  scidesk journals  |  scidesk journal-package <id>  |  scidesk journal-answer <id> <answer>  |  scidesk areas  |  scidesk zotero-collections");
     process.exit(2);
   }
   const fs = new NodeFs(dir);

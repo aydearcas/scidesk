@@ -50,6 +50,7 @@ export async function saveStoredProfile(store: LocalStore, profile: JournalProfi
 export async function forgetStoredProfile(store: LocalStore, id: string) {
   await store.remove(keyOf(id));
   await store.remove(guideKey(id));
+  await store.remove(reviewKey(id));
 }
 
 /** The text of the author guide the user pasted next to the form (only on this computer, never in the project). */
@@ -59,6 +60,23 @@ export async function storedGuide(store: LocalStore, id: string): Promise<string
 export async function saveStoredGuide(store: LocalStore, id: string, text: string) {
   if (text.trim()) await store.write(guideKey(id), text);
   else await store.remove(guideKey(id));
+}
+
+/** Record 0106: the data an LLM's answer brought that the user has not reviewed yet, and the last package's id. */
+export interface ProfileReview {
+  pending: { path: string; before?: unknown }[];
+  packageId?: string;
+}
+const reviewKey = (id: string) => `${PREFIX}${id}.review.json`;
+export async function storedReview(store: LocalStore, id: string): Promise<ProfileReview> {
+  try {
+    const r = JSON.parse((await store.read(reviewKey(id))) ?? "null");
+    return r && Array.isArray(r.pending) ? { pending: r.pending.filter((x: unknown) => typeof (x as { path?: unknown })?.path === "string"), ...(typeof r.packageId === "string" ? { packageId: r.packageId } : {}) } : { pending: [] };
+  } catch { return { pending: [] }; }
+}
+export async function saveStoredReview(store: LocalStore, id: string, review: ProfileReview) {
+  if (review.pending.length || review.packageId) await store.write(reviewKey(id), JSON.stringify(review));
+  else await store.remove(reviewKey(id));
 }
 
 // ---------------------------------------------------------------- the journals SciDesk knows

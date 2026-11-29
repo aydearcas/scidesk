@@ -1122,3 +1122,18 @@ input.num { width: 84px; }
 }
 .jf-row.invalid .jf-control input, .jf-row.invalid .jf-control select { border-color: var(--blocking); }
 .jf-error { font-size: 12px; color: var(--blocking); }
+/* record 0106: the package for an LLM and the review of its answer */
+.journal-package { margin: 0; padding: 8px 20px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 13px; }
+.journal-package p { margin: 4px 0; }
+.journal-package ul { margin: 4px 0 6px; padding-left: 18px; }
+.journal-package-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.journal-banner.to-review { flex-direction: row; background: var(--band-warn); color: var(--band-warn-ink); }
+.journal-banner.answer { display: block; background: var(--accent-soft); }
+.journal-banner.answer ul { margin: 4px 0; padding-left: 18px; }
+.journal-banner.answer details { margin-top: 4px; }
+.journal-banner.answer > .btn { margin-top: 4px; }
+.jf-row.pending { background: var(--band-warn); box-shadow: inset 3px 0 0 var(--band-warn-edge); padding-left: 6px; border-radius: var(--radius); }
+.jf-before { grid-column: 2 / 4; }
+.jf-reviewed { margin-left: auto; }
+.journal-banner-text { flex: 1 1 260px; min-width: 0; }
+.journal-banner.made-package { background: var(--panel); }

@@ -213,6 +213,8 @@ Contenido:
 
 El ejemplo `examples/knee-oa/resources/journals/reumatologia-clinica.json` recoge la tabla de PLAN.md 5.9 (guía consultada el 20/11/2026) con el estilo propio del prototipo 2. No lleva citas literales: se añadirán al revisar la guía, no se inventan.
 
+**Paquetes para LLM** (fichas 0018 y 0106): un ZIP con `manifest.json` (esquema `llm-package`: `format: "scidesk-llm-package"`, `version: 1`, `id` UUID, `kind` —por ahora solo `journal-profile`—, `level` de confidencialidad 0–3, `created`, `lang` de las instrucciones, `generator`, `contents` con cada archivo y qué es, y `response` con el nombre del archivo que debe devolver el LLM y su esquema), las instrucciones (`INSTRUCCIONES.md` o `INSTRUCTIONS.md`), el contexto (`context/profile.json`, el perfil tal como está; `context/guide.txt`, si se pegó la guía; `context/vocabulary.md`, los valores de los campos con lista cerrada) y `schema/response.schema.json`. La respuesta (esquema `llm-response-journal-profile`) es `{ format: "scidesk-llm-response", kind: "journal-profile", package, profile, notes? }`. SciDesk la lee con tolerancia: el archivo, un ZIP con `response.json` o una respuesta de chat con el JSON en un bloque de código, y también el perfil solo. Se trata como datos no confiables: se valida contra el esquema, se quitan los campos que no existen y los datos que no valen (o su grupo), se conservan el id, la versión, las fuentes, el nombre, el estilo (si el que propone no viene con SciDesk) y los idiomas del formulario, y lo que cambia queda «por revisar». Lo que queda por revisar de un perfil y el id del último paquete se guardan en la carpeta local de datos como `journals/<id>.review.json`, nunca en el proyecto.
+
 ## 7. Propuestas (rondas de coautores y otros orígenes)
 
 El modelo único de propuestas (fichas 0019 y 0029) tiene un solo formato, el **conjunto de propuestas**, sea cual sea el origen.
@@ -316,6 +318,6 @@ Los ejemplos se regeneran con `npm run make:examples` (ids de un generador con s
 ## 12. Fuera de la v1
 
 - El formato interno de las instantáneas (fase 1).
-- Los esquemas de los paquetes para LLM (fase 3), con la misma herramienta.
+- Los esquemas de los demás paquetes para LLM (solo está el del perfil de revista, ficha 0106), con la misma herramienta.
 - Comentarios con formato, movimientos (`w:moveFrom`/`w:moveTo`) y cambios en la estructura de las tablas (fase 2a), notas al pie, paneles de figura («Figura 1B») y la lista de abreviaturas del artículo (V1). Se añadirán como campos opcionales, sin cambiar de versión, o con una migración si hiciera falta.
 - Los pendientes («XX», «[REF]») se reconocen en el texto; no tienen nodo propio.

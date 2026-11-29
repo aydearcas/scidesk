@@ -1,0 +1,98 @@
+{
+  "$id": "https://scidesk.app/schema/v1/llm-package.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "contents": {
+      "description": "Every file of the package: exactly what leaves the computer.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "path": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "description"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "created": {
+      "description": "UTC date and time, ISO 8601 with Z.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$",
+      "type": "string"
+    },
+    "format": {
+      "const": "scidesk-llm-package",
+      "type": "string"
+    },
+    "generator": {
+      "description": "The program and version that wrote it.",
+      "type": "string"
+    },
+    "id": {
+      "description": "Random UUID (version 4), lowercase.",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "journal-profile"
+      ]
+    },
+    "lang": {
+      "description": "BCP 47 language tag, e.g. es, en, en-GB, es-419.",
+      "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$",
+      "type": "string"
+    },
+    "level": {
+      "description": "Confidentiality level (record 0018): 0 public, 1 loose terms, 2 chosen fragments, 3 whole document.",
+      "maximum": 3,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "response": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "description": "Name of the file the LLM must return.",
+          "type": "string"
+        },
+        "schema": {
+          "description": "Path, inside the package, of the response's JSON Schema.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "schema"
+      ],
+      "type": "object"
+    },
+    "version": {
+      "const": 1,
+      "type": "number"
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "id",
+    "kind",
+    "level",
+    "created",
+    "lang",
+    "generator",
+    "contents",
+    "response"
+  ],
+  "title": "SciDesk package for an LLM (manifest.json)",
+  "type": "object"
+}

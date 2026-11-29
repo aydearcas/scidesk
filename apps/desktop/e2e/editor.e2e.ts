@@ -258,3 +258,34 @@ test("a journal's profile is edited, kept on this computer and given to the arti
   await expect(page.locator(".journal-banner.quiet")).toContainText("al día");
   expect(errors).toEqual([]);
 });
+
+test("a package for an LLM is made and its answer comes back to the form, to review datum by datum (record 0106)", async ({ page }) => {
+  const { errors } = await openDemo(page);
+  await page.getByRole("button", { name: "Revista", exact: true }).click();
+  await page.getByRole("button", { name: "Nuevo perfil de revista" }).click();
+  await page.getByLabel("Nombre de la revista").fill("Journal of Imaginary Rheumatology");
+  await page.getByLabel("Enlace a su guía para autores").fill("https://example.org/authors");
+  await page.getByRole("button", { name: "Crear", exact: true }).click();
+  await page.getByRole("button", { name: "Paquete para un LLM…" }).click();
+  await expect(page.locator(".journal-package")).toContainText("context/profile.json");
+  await page.getByRole("button", { name: "Crear el paquete" }).click();
+  await expect(page.getByText(/Paquete para un LLM creado/)).toBeVisible();
+  // what an LLM might answer in a chat: the JSON in a code block, with a slip
+  const profile = {
+    schemaVersion: 1, id: "journal-of-imaginary-rheumatology",
+    sources: [{ id: "guide", kind: "author-guide", url: "https://example.org/authors", accessed: "2026-11-28" }],
+    journal: { title: { value: "Journal of Imaginary Rheumatology", source: "guide" }, publisher: { value: "Imaginary Press", source: "guide", quote: "Published by Imaginary Press." } },
+    citationStyle: { value: { id: "http://www.zotero.org/styles/reumatologia-clinica-scidesk-prototype" }, source: "guide" },
+    languages: { value: { manuscript: ["es"] }, source: "guide" },
+    articleTypes: [{ articleType: "original", journalName: { en: "Original article" }, limits: { words: { value: 3500, source: "guide", quote: "Up to 3500 words." }, references: { value: "40 references", source: "guide" } } }],
+  };
+  const answer = "```json\n" + JSON.stringify({ format: "scidesk-llm-response", kind: "journal-profile", package: "11111111-1111-4111-8111-111111111111", profile, notes: ["Tables: not said."] }) + "\n```";
+  await page.locator(".journal-actions input[type=file]").setInputFiles({ name: "respuesta.md", mimeType: "text/markdown", buffer: Buffer.from(answer) });
+  await expect(page.locator(".journal-banner.to-review")).toContainText("2 datos vienen del LLM");
+  await expect(page.locator(".journal-banner.answer")).toContainText("1 parte de la respuesta no se ha usado");
+  const publisher = page.locator(".jf-row.pending", { hasText: "Editorial" });
+  await expect(publisher.locator("input").first()).toHaveValue("Imaginary Press");
+  await publisher.getByRole("button", { name: "Revisado" }).click();
+  await expect(page.locator(".journal-banner.to-review")).toContainText("1 dato viene del LLM");
+  expect(errors).toEqual([]);
+});

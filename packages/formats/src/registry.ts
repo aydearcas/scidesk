@@ -8,6 +8,7 @@ import { DocxProperty, ZoteroCitationField } from "./docx-markers.ts";
 import { JournalProfile } from "./journal-profile.ts";
 import { Library } from "./library.ts";
 import { LocalProjectState } from "./local-state.ts";
+import { JournalProfileResponse, LlmPackageManifest } from "./llm-package.ts";
 import { People } from "./people.ts";
 import { Article, Manifest } from "./project.ts";
 import { ProposalSet, Round } from "./proposals.ts";
@@ -30,6 +31,8 @@ export const FORMATS = {
   "docx-citation": { schema: ZoteroCitationField, files: "(inside a DOCX: citation field)" },
   "docx-property": { schema: DocxProperty, files: "(inside a DOCX: custom property SciDesk)" },
   "local-state": { schema: LocalProjectState, files: "(app data folder) projects/<id>/state.json" },
+  "llm-package": { schema: LlmPackageManifest, files: "(inside a package for an LLM) manifest.json" },
+  "llm-response-journal-profile": { schema: JournalProfileResponse, files: "(returned by the LLM) response.json" },
 } as const satisfies Record<string, { schema: TSchema; files: string }>;
 
 export type FormatName = keyof typeof FORMATS;

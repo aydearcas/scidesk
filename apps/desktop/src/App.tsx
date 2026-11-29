@@ -67,10 +67,10 @@ import { baseBlocksOf, CopyError, decideProposals, defaultRecipients, loadPropos
 import { RoundBoard, type RoundActions } from "./RoundBoard.tsx";
 import { blocksById, compareVersions, currentFiles, ensureDailySnapshot, listSnapshots, loadSnapshot, proposalsFromVersion, restoreSnapshot, saveVersionProposals, type SnapshotInfo, type VersionBlock } from "@scidesk/core";
 import { HistoryTimeline, HistoryView, useVersionName } from "./History.tsx";
-import { copyState, forgetStoredProfile, knownJournals, newProfile, saveStoredGuide, saveStoredProfile, setArticleJournal, storedGuide, storedProfiles, writeProjectJournal, JOURNAL_CATALOG, BUNDLED_STYLES, sameJson as sameJsonValue } from "@scidesk/core";
+import { copyState, forgetStoredProfile, knownJournals, newProfile, saveStoredGuide, saveStoredProfile, setArticleJournal, storedGuide, storedProfiles, writeProjectJournal, JOURNAL_CATALOG, BUNDLED_STYLES, sameJson as sameJsonValue, journalPackageZip, saveStoredReview, storedReview, type PackageLang, type ProfileReview } from "@scidesk/core";
 import type { JournalProfileFile } from "@scidesk/formats";
-import { JournalList, JournalTab, type ProfileOrigin } from "./JournalView.tsx";
-import { journalProfile } from "./platform.ts";
+import { JournalList, JournalTab, type PackageMade, type ProfileOrigin } from "./JournalView.tsx";
+import { journalProfile, revealInFolder, revealSaved, saveFileAs } from "./platform.ts";
 import { acceptCommentProposal, bringIntoText, layOut, proposalStates, chooseInstead, useTheirs, type Copy, type ProposalState } from "./proposals-text.ts";
 import type { ProposalActions } from "./ReviewPanel.tsx";
 import { TrackNameDialog } from "./TrackNameDialog.tsx";
@@ -180,7 +180,7 @@ export function App() {
   const [versions, setVersions] = useState<SnapshotInfo[] | null>(null);
   // record 0105: the journal profiles of this computer, and the one open in the "Journal" tab
   const [storedJournals, setStoredJournals] = useState<JournalProfileFile[]>([]);
-  const [journalOpen, setJournalOpen] = useState<{ base: JournalProfileFile; origin: ProfileOrigin; guide: string; key: number } | null>(null);
+  const [journalOpen, setJournalOpen] = useState<{ base: JournalProfileFile; origin: ProfileOrigin; guide: string; review: ProfileReview; key: number } | null>(null);
   const journalDirty = useRef(false);
   const [versionSel, setVersionSel] = useState<string | null>(null);
   const [versionAgainst, setVersionAgainst] = useState("current");
@@ -2226,9 +2226,11 @@ export function App() {
     }
     const b = await journalBase(id, stored);
     if (!b) return;
-    const guide = await storedGuide(await localStore(), id).catch(() => "");
+    const store = await localStore();
+    const guide = await storedGuide(store, id).catch(() => "");
+    const review = await storedReview(store, id).catch(() => ({ pending: [] }));
     journalDirty.current = false;
-    setJournalOpen((o) => ({ ...b, guide, key: (o?.key ?? 0) + 1 }));
+    setJournalOpen((o) => ({ ...b, guide, review, key: (o?.key ?? 0) + 1 }));
     openTab("journal");
   };
   const loadJournals = async (openCurrent = false) => {
@@ -2240,7 +2242,7 @@ export function App() {
     if (journalDirty.current) { setMessage(t("ui.journal.unsavedSwitch"), null, { label: t("ui.journal.discardOpen"), run: () => { journalDirty.current = false; newJournal(title, url); } }); return; }
     const taken = [...knownJournalList.map((j) => j.id), ...(project ? [...project.journals.keys()] : [])];
     const base = newProfile({ title, guideUrl: url, lang: article?.article.lang, taken });
-    setJournalOpen((o) => ({ base, origin: "new", guide: "", key: (o?.key ?? 0) + 1 }));
+    setJournalOpen((o) => ({ base, origin: "new", guide: "", review: { pending: [] }, key: (o?.key ?? 0) + 1 }));
     openTab("journal");
   };
   const updateJournalCopy = async (p: JournalProfileFile) => {
@@ -2254,20 +2256,59 @@ export function App() {
   };
   const updateCopyRef = useRef(updateJournalCopy);
   updateCopyRef.current = updateJournalCopy;
-  const saveJournal = async (p: JournalProfileFile, guide: string): Promise<JournalProfileFile | null> => {
+  const saveJournal = async (p: JournalProfileFile, guide: string, review: ProfileReview): Promise<JournalProfileFile | null> => {
     try {
       const store = await localStore();
       const saved = await saveStoredProfile(store, p);
       await saveStoredGuide(store, saved.id, guide);
+      await saveStoredReview(store, saved.id, review);
       const list = await storedProfiles(store);
       setStoredJournals(list);
       journalDirty.current = false;
-      setJournalOpen((o) => ({ base: saved, origin: "mine", guide, key: (o?.key ?? 0) + 1 }));
+      setJournalOpen((o) => ({ base: saved, origin: "mine", guide, review, key: (o?.key ?? 0) + 1 }));
       const copy = project?.journals.get(saved.id);
       if (copy && copyState(copy, saved) === "computer-newer") setMessage(t("ui.journal.savedOffer"), null, { label: t("ui.journal.updateCopy"), run: () => void updateCopyRef.current(saved) });
       else setMessage(t("ui.journal.saved"));
       return saved;
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); return null; }
+  };
+  /** Record 0106: the package for an LLM that fills the profile (level 0), next to the article's exports. */
+  const journalPackage = async (p: JournalProfileFile, guide: string, lang: PackageLang): Promise<PackageMade | null> => {
+    if (!project || !article) return null;
+    try {
+      const { bytes, manifest } = await journalPackageZip(p, { guide, lang, generator: "SciDesk 0.1" });
+      const path = `articles/${article.folder}/exports/paquete-llm-perfil-${p.id}.zip`;
+      await project.fs.write(path, bytes);
+      // the package's id, kept now: the answer is checked against it even before the profile is saved
+      const store = await localStore();
+      await saveStoredReview(store, p.id, { ...(await storedReview(store, p.id)), packageId: manifest.id });
+      // on disk, in the window's memory (the demo: it has no folder) or in the browser preview
+      const where: PackageMade["where"] = !inTauri ? "browser" : place.current && place.current !== PREVIEW_PLACE ? "disk" : "memory";
+      const url = where === "browser" ? URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/zip" })) : undefined;
+      const name = path.split("/").pop()!;
+      if (where === "disk") setMessage(t("ui.journal.llm.created", { path }), null, { label: t("ui.journal.llm.showFolder"), run: () => void showInFolder(path) });
+      else if (where === "memory") setMessage(t("ui.journal.llm.createdMemory"), null, { label: t("ui.journal.llm.saveAs"), run: () => void savePackageAs(path) });
+      else setMessage(t("ui.journal.llm.created", { path }), { url: url!, name });
+      return { id: manifest.id, path, where, url };
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); return null; }
+  };
+  /** Record 0106: a file of the project selected in the file manager (only in the window). */
+  const showInFolder = async (path: string) => {
+    try { await revealInFolder(path); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  /** A file of a project that is not on disk (the demo), saved where the user chooses; then it can be shown in its folder. */
+  const savePackageAs = async (path: string): Promise<string | null> => {
+    if (!project) return null;
+    try {
+      const bytes = await project.fs.readBytes(path);
+      if (!bytes) throw new Error(`not found: ${path}`);
+      const saved = await saveFileAs(path.split("/").pop()!, bytes);
+      if (saved) setMessage(t("ui.journal.llm.savedAt", { path: saved }), null, { label: t("ui.journal.llm.showFolder"), run: () => void showSaved(saved) });
+      return saved;
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); return null; }
+  };
+  const showSaved = async (path: string) => {
+    try { await revealSaved(path); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
   /** Another journal for the article on screen (or none): a snapshot first, then its copy and, if it followed the journal, the style. */
   const changeJournal = async (p: JournalProfileFile | null) => {
@@ -2735,7 +2776,7 @@ export function App() {
                 ? <JournalTab key={journalOpen.key} base={journalOpen.base} origin={journalOpen.origin} guide={journalOpen.guide}
                     projectCopy={project.journals.get(journalOpen.base.id) ?? null} stored={storedJournals.find((p) => p.id === journalOpen.base.id) ?? null}
                     isCurrent={article.article.journal === journalOpen.base.id} articleTitle={outline?.title?.text || article.folder}
-                    onSave={saveJournal} onUse={(p) => changeJournal(p)} onUpdateCopy={updateJournalCopy} onForget={forgetJournal} onDirty={(d) => { journalDirty.current = d; }} />
+                    review={journalOpen.review} onSave={saveJournal} onPackage={journalPackage} onShowFolder={(path) => void showInFolder(path)} onSaveAs={savePackageAs} onShowSaved={(path) => void showSaved(path)} onUse={(p) => changeJournal(p)} onUpdateCopy={updateJournalCopy} onForget={forgetJournal} onDirty={(d) => { journalDirty.current = d; }} />
                 : <p className="muted journal-empty">{t("ui.journal.pick")}</p>}
             </div>
           )}

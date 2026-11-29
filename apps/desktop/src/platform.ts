@@ -96,6 +96,21 @@ export interface Place { fs: ProjectFs; name: string; path: string }
 const tauri = async () => (await import("@tauri-apps/api/core")).invoke;
 const place = (invoke: Invoke, r: { name: string; path: string }): Place => ({ fs: new TauriFs(invoke), name: r.name, path: r.path });
 
+/** Record 0106: shows a file of the open project selected in the system's file manager; false in the browser preview. */
+export async function revealInFolder(path: string): Promise<boolean> {
+  if (!inTauri) return false;
+  await (await tauri())("reveal_file", { path });
+  return true;
+}
+/** Saves bytes where the user chooses in the system's save dialog (a project that is not on disk); the path, or null if cancelled. */
+export async function saveFileAs(name: string, bytes: Uint8Array): Promise<string | null> {
+  return (await (await tauri())("save_file_as", bytes, { headers: { "x-name": encodeURIComponent(name) } })) as string | null;
+}
+/** Shows in the file manager a file saved with saveFileAs. */
+export async function revealSaved(path: string): Promise<void> {
+  await (await tauri())("reveal_saved", { path });
+}
+
 /** Asks for a project folder (Tauri) and gives its file system, name and path. */
 export async function openFolder(): Promise<Place | null> {
   const invoke = await tauri();

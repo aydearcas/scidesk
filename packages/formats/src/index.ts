@@ -11,6 +11,7 @@ export * from "./journal-profile.ts";
 export * from "./proposals.ts";
 export * from "./docx-markers.ts";
 export * from "./local-state.ts";
+export * from "./llm-package.ts";
 export * from "./layout.ts";
 export * from "./registry.ts";
 export * from "./validate.ts";

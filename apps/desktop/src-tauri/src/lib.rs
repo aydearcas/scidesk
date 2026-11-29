@@ -266,6 +266,75 @@ fn remove_file(state: State<ProjectRoot>, path: String) -> Result<(), String> {
     }
 }
 
+/// Files saved where the user chose in the save dialog (record 0106): the only paths outside
+/// the project that "show in folder" may reveal.
+#[derive(Default)]
+struct SavedFiles(Mutex<Vec<String>>);
+
+/// Starts the system's file manager with `target` selected; it is not waited for.
+fn reveal(target: &str) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        // explorer wants /select,"<path>" as one raw argument (a Windows path has no quotes)
+        std::process::Command::new("explorer").raw_arg(format!("/select,\"{target}\"")).spawn().map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open").arg("-R").arg(target).spawn().map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let dir = Path::new(target).parent().map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from(target));
+        std::process::Command::new("xdg-open").arg(dir).spawn().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Shows a file of the project selected in the system's file manager (record 0106: "Show the
+/// destination folder" of a package for an LLM). Only an existing file or folder inside the
+/// open project.
+#[tauri::command]
+fn reveal_file(state: State<ProjectRoot>, path: String) -> Result<(), String> {
+    let full = resolve(&root(&state)?, &path)?;
+    if !full.exists() {
+        return Err(format!("not found: {path}"));
+    }
+    reveal(&shown(&full))
+}
+
+/// Saves the raw request body where the user chooses in the system's save dialog, with the
+/// name (percent-encoded) of the x-name header as the proposal (record 0106: the package of a
+/// project that is not on disk, such as the demo). Gives the path, or None if cancelled.
+#[tauri::command]
+async fn save_file_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Option<String>, String> {
+    let InvokeBody::Raw(bytes) = request.body() else { return Err("expected raw bytes".into()) };
+    let encoded = request.headers().get("x-name").ok_or("missing x-name")?.to_str().map_err(|e| e.to_string())?;
+    let name = percent_encoding::percent_decode_str(encoded).decode_utf8().map_err(|e| e.to_string())?;
+    // only a file name is proposed, never a path
+    let name = Path::new(name.as_ref()).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "SciDesk".into());
+    let mut dialog = app.dialog().file().set_file_name(&name);
+    if let Some(docs) = documents(&app) {
+        dialog = dialog.set_directory(docs);
+    }
+    let Some(picked) = dialog.blocking_save_file() else { return Ok(None) };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    write_atomic(&path, bytes)?;
+    let out = shown(&path);
+    app.state::<SavedFiles>().0.lock().map_err(|e| e.to_string())?.push(out.clone());
+    Ok(Some(out))
+}
+
+/// Shows in the file manager a file saved with save_file_as in this session; nothing else.
+#[tauri::command]
+fn reveal_saved(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let known = app.state::<SavedFiles>().0.lock().map_err(|e| e.to_string())?.contains(&path);
+    if !known || !Path::new(&path).exists() {
+        return Err(format!("not a file saved by SciDesk: {path}"));
+    }
+    reveal(&path)
+}
+
 /// Every file under a folder of the project, as project-relative paths with "/".
 #[tauri::command]
 fn list_files(state: State<ProjectRoot>, dir: String) -> Result<Vec<String>, String> {
@@ -437,6 +506,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(ProjectRoot::default())
+        .manage(SavedFiles::default())
         .manage(preview::PreviewState::default())
         .setup(|app| {
             // record 0085: on a laptop (1366 x 768) the first size (1200 x 820) is taller than
@@ -451,7 +521,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![open_project, open_recent, recent_exists, default_location, pick_location, folder_state, create_project_folder, forget_folder, read_file, write_file, list_files, remove_file, local_read, local_write, local_remove, local_list, compile_pdf, preview_compile, preview_page, raster_image, zotero::zotero_get])
+        .invoke_handler(tauri::generate_handler![open_project, open_recent, recent_exists, default_location, pick_location, folder_state, create_project_folder, forget_folder, read_file, write_file, list_files, remove_file, reveal_file, save_file_as, reveal_saved, local_read, local_write, local_remove, local_list, compile_pdf, preview_compile, preview_page, raster_image, zotero::zotero_get])
         .run(tauri::generate_context!())
         .expect("error while running SciDesk");
 }

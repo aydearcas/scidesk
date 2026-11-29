@@ -9,8 +9,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { useTranslation } from "react-i18next";
 import { ARTICLE_TYPES, DECLARATIONS, SECTION_ROLES, type JournalProfileFile } from "@scidesk/formats";
 import {
-  BUNDLED_STYLES, copyState, guideRead, profileIsOld, profileIssues, sameJson, searchKnownJournals, sectionLabel,
-  type CopyState, type KnownJournal,
+  BUNDLED_STYLES, changedData, copyState, guideRead, journalPackageFiles, profileIsOld, profileIssues, readJournalResponse, ResponseError, sameJson, searchKnownJournals, sectionLabel,
+  type ChangedDatum, type CopyState, type KnownJournal, type PackageLang, type ProfileReview, type ResponseIssue,
 } from "@scidesk/core";
 import { Icon } from "./icons.tsx";
 import { AreaPicker } from "./AreaPicker.tsx";
@@ -62,6 +62,26 @@ interface Ctx {
   source: string;
   /** Paths (/journal/issnPrint/value…) of what the schema does not accept. */
   invalid: { path: string; message: string }[];
+  /** Record 0106: data an LLM's answer brought, not reviewed yet (with their value before). */
+  pending: ChangedDatum[];
+  reviewed: (path: string) => void;
+}
+
+/** A value as the form shows it, for "before: …". */
+function shown(v: unknown, t: (k: string) => string): string {
+  if (v === true) return t("ui.journal.yes");
+  if (v === false) return t("ui.journal.no");
+  if (v == null) return "—";
+  if (Array.isArray(v)) return v.map((x) => shown(x, t)).join(", ");
+  if (typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    // a citation style by its name; the languages of the manuscript as a list
+    if (typeof o.id === "string") return BUNDLED_STYLES.find((s) => s.id === o.id)?.name ?? o.id;
+    if (Array.isArray(o.manuscript)) return (o.manuscript as string[]).join(", ");
+    if (typeof o.role === "string") return String(Object.values((o.label as Record<string, string>) ?? {})[0] ?? o.role);
+    return JSON.stringify(v).replace(/[{}"]/g, "").replace(/,/g, ", ").slice(0, 120);
+  }
+  return String(v);
 }
 const JournalCtx = createContext<Ctx | null>(null);
 const useCtx = () => useContext(JournalCtx)!;
@@ -69,10 +89,11 @@ const useCtx = () => useContext(JournalCtx)!;
 /** One datum of the profile: its label, its control and its quote of the guide. */
 function Row({ label, path, children, hint }: { label: string; path: Path; children: ReactNode; hint?: string }) {
   const { t } = useTranslation();
-  const { draft, edit, selection, spend, invalid } = useCtx();
+  const { draft, edit, selection, spend, invalid, pending, reviewed } = useCtx();
   const datum = getIn(draft, path) as S<unknown> | undefined;
   const here = `/${path.join("/")}`;
   const bad = invalid.find((x) => x.path === here || x.path.startsWith(`${here}/`));
+  const toReview = pending.find((x) => x.path === here);
   const [open, setOpen] = useState(false);
   const quote = datum?.quote;
   const setQuote = (q: string) => edit((d) => { const cur = getIn(d, path); if (!cur) return; if (q) cur.quote = q; else delete cur.quote; });
@@ -81,15 +102,18 @@ function Row({ label, path, children, hint }: { label: string; path: Path; child
     if (selection.trim()) { setQuote(selection.trim()); setOpen(true); spend(); } else setOpen((o) => !o);
   };
   return (
-    <div className={`jf-row${bad ? " invalid" : ""}`}>
+    <div className={`jf-row${bad ? " invalid" : ""}${toReview ? " pending" : ""}`}>
       <span className="jf-label">{label}{hint && <span className="muted small"> · {hint}</span>}</span>
-      <span className="jf-control">{children}{bad && <span className="jf-error">{t(/pattern/.test(bad.message) ? "ui.journal.badFormat" : /minimum|greater|>=/.test(bad.message) ? "ui.journal.tooSmall" : /integer/.test(bad.message) ? "ui.journal.notInteger" : "ui.journal.badValue")}</span>}</span>
+      <span className="jf-control">{children}{toReview && (
+        <button type="button" className="btn small jf-reviewed" title={t("ui.journal.llm.reviewedHint")} onClick={() => reviewed(here)}><Icon name="check" size={13} /> {t("ui.journal.llm.reviewed")}</button>
+      )}{bad && <span className="jf-error">{t(/pattern/.test(bad.message) ? "ui.journal.badFormat" : /minimum|greater|>=/.test(bad.message) ? "ui.journal.tooSmall" : /integer/.test(bad.message) ? "ui.journal.notInteger" : "ui.journal.badValue")}</span>}</span>
       <button type="button" className={`icon-button jf-quote${quote ? " has" : ""}`} disabled={!datum}
         title={!datum ? t("ui.journal.quoteNoValue") : selection.trim() ? t("ui.journal.quoteFromGuide") : quote ? t("ui.journal.quoteShow") : t("ui.journal.quoteWrite")}
         aria-label={t("ui.journal.quote")} onClick={onQuote}><Icon name="quote" size={14} /></button>
-      {datum && (open || quote) && (
-        <textarea className="jf-quote-text" rows={2} value={quote ?? ""} placeholder={t("ui.journal.quotePlaceholder")} onChange={(e) => setQuote(e.target.value)} />
+      {datum && (open || quote || toReview) && (
+        <textarea className="jf-quote-text" rows={2} value={quote ?? ""} placeholder={t(toReview ? "ui.journal.llm.noQuote" : "ui.journal.quotePlaceholder")} onChange={(e) => setQuote(e.target.value)} />
       )}
+      {toReview && <span className="jf-before muted small">{"before" in toReview ? t("ui.journal.llm.before", { value: shown(toReview.before, t) }) : t("ui.journal.llm.new")}</span>}
     </div>
   );
 }
@@ -419,7 +443,7 @@ function ProfileForm() {
                 })} />
                 {t(`ui.journal.optionalDocs.${k}`)}
               </label>
-              {i >= 0 && <span className="jf-control"><DocRules index={i} /></span>}
+              {i >= 0 && <Row label={t("ui.journal.f.docRules")} path={["optionalDocuments", i, "rules"]}><DocRules index={i} /></Row>}
             </div>
           );
         })}
@@ -515,6 +539,9 @@ function DocRules({ index }: { index: number }) {
 
 export type ProfileOrigin = "mine" | "project" | "bundled" | "new";
 
+/** A package just made: in the project folder on disk, in the window's memory (the demo, which has no folder) or in the browser preview (a link). */
+export interface PackageMade { id: string; path: string; where: "disk" | "memory" | "browser"; url?: string }
+
 export interface JournalTabProps {
   base: JournalProfileFile;
   origin: ProfileOrigin;
@@ -526,14 +553,36 @@ export interface JournalTabProps {
   /** The article on screen has it as its journal. */
   isCurrent: boolean;
   articleTitle: string;
-  onSave: (profile: JournalProfileFile, guide: string) => Promise<JournalProfileFile | null>;
+  /** Record 0106: what an LLM's answer brought and is still to be reviewed, and the last package. */
+  review: ProfileReview;
+  onSave: (profile: JournalProfileFile, guide: string, review: ProfileReview) => Promise<JournalProfileFile | null>;
+  /** Writes the package for an LLM (the project's exports, or a link in the browser preview); gives its id. */
+  onPackage: (profile: JournalProfileFile, guide: string, lang: PackageLang) => Promise<PackageMade | null>;
+  /** Shows a file of the project in the system's file manager. */
+  onShowFolder: (path: string) => void;
+  /** A project that is not on disk (the demo): saves the file where the user chooses; gives where. */
+  onSaveAs: (path: string) => Promise<string | null>;
+  /** Shows in the file manager a file saved with onSaveAs. */
+  onShowSaved: (path: string) => void;
   onUse: (profile: JournalProfileFile) => Promise<void>;
   onUpdateCopy: (profile: JournalProfileFile) => Promise<void>;
   onForget: (id: string) => Promise<void>;
   onDirty: (dirty: boolean) => void;
 }
 
-export function JournalTab({ base, origin, guide: baseGuide, projectCopy, stored, isCurrent, articleTitle, onSave, onUse, onUpdateCopy, onForget, onDirty }: JournalTabProps) {
+/** Opens the details around a row of the form and scrolls the form to it. */
+function goToRow(selector: string) {
+  const row = document.querySelector<HTMLElement>(`.journal-tab ${selector}`);
+  if (!row) return;
+  for (let d = row.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
+  const sc = row.closest<HTMLElement>(".journal-form-scroll");
+  if (sc) sc.scrollTop += row.getBoundingClientRect().top - sc.getBoundingClientRect().top - 80;
+  row.querySelector<HTMLElement>("input, select, textarea")?.focus({ preventScroll: true });
+}
+
+const pathSegs = (path: string) => path.split("/").slice(1).map((k) => (/^\d+$/.test(k) ? Number(k) : k));
+
+export function JournalTab({ base, origin, guide: baseGuide, projectCopy, stored, isCurrent, articleTitle, review, onSave, onPackage, onShowFolder, onSaveAs, onShowSaved, onUse, onUpdateCopy, onForget, onDirty }: JournalTabProps) {
   const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState(base);
   const [guide, setGuide] = useState(baseGuide);
@@ -541,9 +590,21 @@ export function JournalTab({ base, origin, guide: baseGuide, projectCopy, stored
   const [forgetting, setForgetting] = useState(false);
   const [busy, setBusy] = useState(false);
   const guideRef = useRef<HTMLTextAreaElement>(null);
+  // record 0106: the package for an LLM and its answer
+  const [pending, setPending] = useState<ChangedDatum[]>(review.pending);
+  const [packageId, setPackageId] = useState(review.packageId);
+  const [packing, setPacking] = useState(false);
+  /** The package just made: where it is, with "Show the destination folder". */
+  const [madePackage, setMadePackage] = useState<(PackageMade & { saved?: string }) | null>(null);
+  const [packLang, setPackLang] = useState<PackageLang>(i18n.language.startsWith("en") ? "en" : "es");
+  const [answer, setAnswer] = useState<{ notes: string[]; issues: ResponseIssue[] } | null>(null);
+  const [answerError, setAnswerError] = useState("");
+  const answerInput = useRef<HTMLInputElement>(null);
+  const reviewNow: ProfileReview = { pending, ...(packageId ? { packageId } : {}) };
   const edit = (f: (d: JournalProfileFile) => void) => setDraft((cur) => { const d = structuredClone(cur); f(d); return d; });
   const issues = useMemo(() => profileIssues(draft), [draft]);
-  const dirty = !sameJson(draft, base) || guide !== baseGuide;
+  // the package's id is kept as soon as the package is made: only what is to be reviewed counts
+  const dirty = !sameJson(draft, base) || guide !== baseGuide || !sameJson(pending, review.pending);
   useEffect(() => { onDirty(dirty); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   const source = draft.sources.find((s) => s.id === "guide")?.id ?? draft.sources.find((s) => s.kind === "author-guide")?.id ?? draft.sources[0].id;
   const guideSource = draft.sources.find((s) => s.id === source)!;
@@ -562,20 +623,47 @@ export function JournalTab({ base, origin, guide: baseGuide, projectCopy, stored
   };
   const save = async () => {
     setBusy(true);
-    try { const saved = await onSave(draft, guide); if (saved) { setDraft(saved); } } finally { setBusy(false); }
+    try { const saved = await onSave(draft, guide, reviewNow); if (saved) { setDraft(saved); } } finally { setBusy(false); }
   };
   const use = async () => {
     setBusy(true);
     try {
       let p: JournalProfileFile | null = draft;
       // what is used is what is kept on this computer (or SciDesk's, unchanged)
-      if (unsaved) p = await onSave(draft, guide);
+      if (unsaved) p = await onSave(draft, guide, reviewNow);
       if (p) await onUse(p);
     } finally { setBusy(false); }
   };
 
+  const makePackage = async () => {
+    setBusy(true);
+    try {
+      const made = await onPackage(draft, guide, packLang);
+      if (made) { setPackageId(made.id); setPacking(false); setMadePackage(made); }
+    } finally { setBusy(false); }
+  };
+  const readAnswer = async (file: File) => {
+    setAnswerError("");
+    try {
+      const r = await readJournalResponse(new Uint8Array(await file.arrayBuffer()), draft, packageId);
+      const fresh = changedData(draft, r.profile);
+      // what was still to be reviewed stays so, if it is still there
+      setPending((old) => [...old.filter((x) => !fresh.some((f) => f.path === x.path) && getIn(r.profile, pathSegs(x.path)) !== undefined), ...fresh]);
+      setDraft(r.profile);
+      setAnswer({ notes: r.notes, issues: r.issues });
+    } catch (e) {
+      setAnswerError(e instanceof ResponseError ? t(`ui.journal.llm.error.${e.code}`) : e instanceof Error ? e.message : String(e));
+    }
+  };
+  const packageFiles = packing ? journalPackageFiles(draft, { guide, lang: packLang }).files : [];
+  const dropped = answer?.issues.filter((x) => x.code === "dropped" || x.code === "unknown-key" || x.code === "kept") ?? [];
+  const keptStyle = answer?.issues.find((x) => x.code === "kept-style");
+
   return (
-    <JournalCtx.Provider value={{ draft, edit, selection, spend: () => setSelection(""), source, invalid: issues.map((x) => ({ path: x.path ?? "/", message: x.message })) }}>
+    <JournalCtx.Provider value={{
+      draft, edit, selection, spend: () => setSelection(""), source, invalid: issues.map((x) => ({ path: x.path ?? "/", message: x.message })),
+      pending, reviewed: (path) => setPending((l) => l.filter((x) => x.path !== path)),
+    }}>
       <div className="journal-tab">
         <div className="journal-head">
           <div className="journal-title">
@@ -588,12 +676,75 @@ export function JournalTab({ base, origin, guide: baseGuide, projectCopy, stored
             <button className="btn primary" disabled={busy || issues.length > 0 || !unsaved} onClick={() => void save()}>{t("ui.journal.save")}</button>
             {!isCurrent && <button className="btn" title={articleTitle} disabled={busy || issues.length > 0} onClick={() => void use()}>{t("ui.journal.use")}</button>}
             {dirty && origin !== "new" && <button className="btn quiet" disabled={busy} onClick={() => { setDraft(base); setGuide(baseGuide); }}>{t("ui.journal.discard")}</button>}
+            <button className="btn quiet" disabled={busy} aria-expanded={packing} onClick={() => setPacking((v) => !v)}>{t("ui.journal.llm.package")}</button>
+            <button className="btn quiet" disabled={busy} onClick={() => answerInput.current?.click()}>{t("ui.journal.llm.import")}</button>
+            <input ref={answerInput} type="file" hidden accept=".json,.zip,.txt,.md" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void readAnswer(f); }} />
             {origin === "mine" && (forgetting
               ? <><button className="btn danger" onClick={() => void onForget(draft.id)}>{t("ui.journal.forgetConfirm")}</button><button className="btn quiet" onClick={() => setForgetting(false)}>{t("cancel")}</button></>
               : <button className="btn quiet" onClick={() => setForgetting(true)}>{t("ui.journal.forget")}</button>)}
           </div>
         </div>
 
+        {packing && (
+          <div className="journal-package" role="region" aria-label={t("ui.journal.llm.package")}>
+            <p><b>{t("ui.journal.llm.packageTitle")}</b> {t("ui.journal.llm.level0")}</p>
+            <ul>{packageFiles.map((f) => <li key={f.path}><code>{f.path}</code> · {f.description}</li>)}</ul>
+            {!guide.trim() && <p className="muted small">{t("ui.journal.llm.noGuide")}</p>}
+            <p className="muted small">{t("ui.journal.llm.howTo")}</p>
+            <div className="journal-package-actions">
+              <label className="jf-inline">{t("ui.journal.llm.lang")}
+                <select value={packLang} onChange={(e) => setPackLang(e.target.value as PackageLang)}>
+                  {LANGS.map((l) => <option key={l} value={l}>{t(`ui.journal.langs.${l}`)}</option>)}
+                </select>
+              </label>
+              <button className="btn primary" disabled={busy} onClick={() => void makePackage()}>{t("ui.journal.llm.create")}</button>
+              <button className="btn quiet" onClick={() => setPacking(false)}>{t("cancel")}</button>
+            </div>
+          </div>
+        )}
+        {madePackage && (
+          <div className="journal-banner made-package">
+            {madePackage.where === "disk" && <>
+              <span className="journal-banner-text">{t("ui.journal.llm.madeAt")} <code>{madePackage.path}</code></span>
+              <button className="btn" onClick={() => onShowFolder(madePackage.path)}><Icon name="files" size={14} /> {t("ui.journal.llm.showFolder")}</button>
+            </>}
+            {madePackage.where === "memory" && (madePackage.saved
+              ? <>
+                <span className="journal-banner-text">{t("ui.journal.llm.savedIn")} <code>{madePackage.saved}</code></span>
+                <button className="btn" onClick={() => onShowSaved(madePackage.saved!)}><Icon name="files" size={14} /> {t("ui.journal.llm.showFolder")}</button>
+              </>
+              : <>
+                <span className="journal-banner-text">{t("ui.journal.llm.createdMemory")}</span>
+                <button className="btn primary" onClick={() => void onSaveAs(madePackage.path).then((saved) => { if (saved) setMadePackage((m) => (m ? { ...m, saved } : m)); })}><Icon name="download" size={14} /> {t("ui.journal.llm.saveAs")}</button>
+              </>)}
+            {madePackage.where === "browser" && <>
+              <span className="journal-banner-text">{t("ui.journal.llm.madeAt")} <code>{madePackage.path}</code></span>
+              {madePackage.url && <a className="btn" href={madePackage.url} download={madePackage.path.split("/").pop()}><Icon name="download" size={14} /> {t("ui.journal.llm.download")}</a>}
+            </>}
+            <button className="icon-button" aria-label={t("ui.close")} onClick={() => setMadePackage(null)}><Icon name="close" size={14} /></button>
+          </div>
+        )}
+        {answerError && <p className="journal-banner error" role="alert">{answerError}<button className="btn quiet" onClick={() => setAnswerError("")}>{t("ui.close")}</button></p>}
+        {pending.length > 0 && (
+          <div className="journal-banner to-review"><span className="journal-banner-text">{t("ui.journal.llm.pending", { count: pending.length })}</span>
+            <button className="btn" onClick={() => goToRow(".jf-row.pending")}>{t("ui.journal.llm.next")}</button>
+            <button className="btn quiet" onClick={() => setPending([])}>{t("ui.journal.llm.allReviewed")}</button></div>
+        )}
+        {answer && (
+          <div className="journal-banner answer">
+            <span>{t("ui.journal.llm.imported", { count: pending.length })}
+              {answer.issues.some((x) => x.code === "other-package") ? ` ${t("ui.journal.llm.otherPackage")}` : ""}
+              {keptStyle ? ` ${t("ui.journal.llm.keptStyle", { style: keptStyle.detail })}` : ""}</span>
+            {answer.notes.length > 0 && (
+              <details open><summary>{t("ui.journal.llm.notes", { count: answer.notes.length })}</summary><ul>{answer.notes.map((n, i) => <li key={i}>{n}</li>)}</ul></details>
+            )}
+            {dropped.length > 0 && (
+              <details><summary>{t("ui.journal.llm.dropped", { count: dropped.length })}</summary>
+                <ul>{dropped.map((x, i) => <li key={i}><code>{x.path}</code> {t(`ui.journal.llm.issue.${x.code}`)}{x.detail ? ` (${x.detail})` : ""}</li>)}</ul></details>
+            )}
+            <button className="btn quiet" onClick={() => setAnswer(null)}>{t("ui.close")}</button>
+          </div>
+        )}
         {origin === "bundled" && <p className="journal-banner">{t("ui.journal.bundledNote")}</p>}
         {origin === "new" && <p className="journal-banner">{t("ui.journal.newNote")}</p>}
         {origin === "project" && <p className="journal-banner">{t("ui.journal.projectNote")}</p>}
@@ -610,14 +761,7 @@ export function JournalTab({ base, origin, guide: baseGuide, projectCopy, stored
         {issues.length > 0 && (
           <p className="journal-banner error" role="alert">
             {t("ui.journal.invalid", { count: issues.length })}
-            <button className="btn" onClick={() => {
-              const row = document.querySelector<HTMLElement>(".journal-tab .jf-row.invalid");
-              if (!row) return;
-              for (let d = row.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
-              const sc = row.closest<HTMLElement>(".journal-form-scroll");
-              if (sc) sc.scrollTop += row.getBoundingClientRect().top - sc.getBoundingClientRect().top - 80;
-              row.querySelector<HTMLElement>("input, select, textarea")?.focus({ preventScroll: true });
-            }}>{t("ui.journal.goFirst")}</button>
+            <button className="btn" onClick={() => goToRow(".jf-row.invalid")}>{t("ui.journal.goFirst")}</button>
           </p>
         )}
 
