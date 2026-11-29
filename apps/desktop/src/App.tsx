@@ -67,9 +67,10 @@ import { baseBlocksOf, CopyError, decideProposals, defaultRecipients, loadPropos
 import { RoundBoard, type RoundActions } from "./RoundBoard.tsx";
 import { blocksById, compareVersions, currentFiles, ensureDailySnapshot, listSnapshots, loadSnapshot, proposalsFromVersion, restoreSnapshot, saveVersionProposals, type SnapshotInfo, type VersionBlock } from "@scidesk/core";
 import { HistoryTimeline, HistoryView, useVersionName } from "./History.tsx";
-import { copyState, forgetStoredProfile, knownJournals, newProfile, saveStoredGuide, saveStoredProfile, setArticleJournal, storedGuide, storedProfiles, writeProjectJournal, JOURNAL_CATALOG, BUNDLED_STYLES, sameJson as sameJsonValue, journalPackageZip, saveStoredReview, storedReview, type PackageLang, type ProfileReview } from "@scidesk/core";
+import { addArticleTranslation, adaptationReport, translationBlocks, copyState, forgetStoredProfile, knownJournals, newProfile, saveStoredGuide, saveStoredProfile, setArticleJournal, storedGuide, storedProfiles, writeProjectJournal, JOURNAL_CATALOG, BUNDLED_STYLES, sameJson as sameJsonValue, journalPackageZip, saveStoredReview, storedReview, type PackageLang, type ProfileReview } from "@scidesk/core";
 import type { JournalProfileFile } from "@scidesk/formats";
 import { JournalList, JournalTab, type PackageMade, type ProfileOrigin } from "./JournalView.tsx";
+import type { AdaptationActions } from "./Adaptation.tsx";
 import { journalProfile, revealInFolder, revealSaved, saveFileAs } from "./platform.ts";
 import { acceptCommentProposal, bringIntoText, layOut, proposalStates, chooseInstead, useTheirs, type Copy, type ProposalState } from "./proposals-text.ts";
 import type { ProposalActions } from "./ReviewPanel.tsx";
@@ -2325,6 +2326,39 @@ export function App() {
       await recompute();
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
+  /** Record 0107: the adaptation report of the article on screen to a profile (saved or not), with what is on screen. */
+  const adaptFor = (profile: JournalProfileFile) => {
+    if (!project || !article || !editor) return null;
+    return adaptationReport(project, article.folder, profile, liveDocuments(editor.getJSON() as PMNode, article));
+  };
+  /** From the journal view to the text: the article view first, then its block once it is shown. */
+  const inText = (then: () => void) => { chooseView("article"); requestAnimationFrame(() => then()); };
+  /** Record 0107: the title or the abstract in one more language, as the journal asks, where they go. */
+  const addTranslation = run(async (lang: string, what: "title" | "abstract", profile?: JournalProfileFile) => {
+    if (!project || !article || !editor) return;
+    const blocks = translationBlocks({ lang, articleType: article.article.articleType, journal: profile ?? (article.article.journal ? project.journals.get(article.article.journal) : null) });
+    const node = what === "title" ? blocks.title : blocks.abstract;
+    if (!node) return;
+    let at: number | null = null;
+    editor.state.doc.forEach((n, off) => {
+      if (what === "title" && n.type.name === "title") at = off + n.nodeSize;
+      if (what === "abstract" && n.type.name === "abstractPart") at = off + n.nodeSize - 1;
+    });
+    if (at === null) { setError(t("ui.journal.adapt.noPlace")); return; }
+    editor.chain().insertContentAt(at, node).run();
+    await addArticleTranslation(project, article.folder, lang);
+    const first = what === "title" ? String(node.attrs!.id) : String((node.content ?? [])[0]?.attrs?.id ?? node.attrs!.id);
+    inText(() => { goToBlock(first); editor.commands.focus(); });
+    setMessage(t(`ui.journal.adapt.added.${what}`, { lang: t(`ui.journal.adapt.langIn.${lang.slice(0, 2)}`, { defaultValue: lang }) }));
+  });
+  const adaptActions: AdaptationActions = {
+    onGo: (where) => inText(() => { goToBlock(where.block); }),
+    onAddSection: (role) => { if (editor && article) inText(() => addSection(editor, role, article.article.lang)); },
+    onUseStyle: (id) => void chooseStyle(id),
+    onAddTranslation: (lang, what, profile) => void addTranslation(lang, what, profile),
+    onVariants: (variant) => inText(() => setVariantsOpen(variant === "british" ? "GB" : "US")),
+    onShowWarnings: () => { chooseView("article"); showRight("warnings"); },
+  };
   const forgetJournal = async (id: string) => {
     const store = await localStore();
     await forgetStoredProfile(store, id);
@@ -2776,7 +2810,8 @@ export function App() {
                 ? <JournalTab key={journalOpen.key} base={journalOpen.base} origin={journalOpen.origin} guide={journalOpen.guide}
                     projectCopy={project.journals.get(journalOpen.base.id) ?? null} stored={storedJournals.find((p) => p.id === journalOpen.base.id) ?? null}
                     isCurrent={article.article.journal === journalOpen.base.id} articleTitle={outline?.title?.text || article.folder}
-                    review={journalOpen.review} onSave={saveJournal} onPackage={journalPackage} onShowFolder={(path) => void showInFolder(path)} onSaveAs={savePackageAs} onShowSaved={(path) => void showSaved(path)} onUse={(p) => changeJournal(p)} onUpdateCopy={updateJournalCopy} onForget={forgetJournal} onDirty={(d) => { journalDirty.current = d; }} />
+                    review={journalOpen.review} onSave={saveJournal} onPackage={journalPackage} onShowFolder={(path) => void showInFolder(path)} onSaveAs={savePackageAs} onShowSaved={(path) => void showSaved(path)} onUse={(p) => changeJournal(p)} onUpdateCopy={updateJournalCopy} onForget={forgetJournal} onDirty={(d) => { journalDirty.current = d; }}
+                    adapt={adaptFor} textVersion={report} adaptActions={adaptActions} />
                 : <p className="muted journal-empty">{t("ui.journal.pick")}</p>}
             </div>
           )}

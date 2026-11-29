@@ -5,15 +5,16 @@
 // LLM package returns is reviewed: every datum can carry the sentence of the guide it comes
 // from (select it in the guide and press the quote button). Profiles are saved on this
 // computer; the project's copy is updated only when the user says so.
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ARTICLE_TYPES, DECLARATIONS, SECTION_ROLES, type JournalProfileFile } from "@scidesk/formats";
 import {
   BUNDLED_STYLES, changedData, copyState, guideRead, journalPackageFiles, profileIsOld, profileIssues, readJournalResponse, ResponseError, sameJson, searchKnownJournals, sectionLabel,
-  type ChangedDatum, type CopyState, type KnownJournal, type PackageLang, type ProfileReview, type ResponseIssue,
+  type AdaptationReport, type ChangedDatum, type CopyState, type KnownJournal, type PackageLang, type ProfileReview, type ResponseIssue,
 } from "@scidesk/core";
 import { Icon } from "./icons.tsx";
 import { AreaPicker } from "./AreaPicker.tsx";
+import { AdaptationPanel, type AdaptationActions } from "./Adaptation.tsx";
 import { inTauri } from "./platform.ts";
 
 /** A datum with its source (journal-profile.ts). */
@@ -568,6 +569,11 @@ export interface JournalTabProps {
   onUpdateCopy: (profile: JournalProfileFile) => Promise<void>;
   onForget: (id: string) => Promise<void>;
   onDirty: (dirty: boolean) => void;
+  /** Record 0107: the adaptation report of the article on screen to a profile (the one in the form). */
+  adapt: (profile: JournalProfileFile) => AdaptationReport | null;
+  /** Changes when the article's text or checks change, to compute the report again. */
+  textVersion: unknown;
+  adaptActions: AdaptationActions;
 }
 
 /** Opens the details around a row of the form and scrolls the form to it. */
@@ -582,7 +588,7 @@ function goToRow(selector: string) {
 
 const pathSegs = (path: string) => path.split("/").slice(1).map((k) => (/^\d+$/.test(k) ? Number(k) : k));
 
-export function JournalTab({ base, origin, guide: baseGuide, projectCopy, stored, isCurrent, articleTitle, review, onSave, onPackage, onShowFolder, onSaveAs, onShowSaved, onUse, onUpdateCopy, onForget, onDirty }: JournalTabProps) {
+export function JournalTab({ base, origin, guide: baseGuide, projectCopy, stored, isCurrent, articleTitle, review, onSave, onPackage, onShowFolder, onSaveAs, onShowSaved, onUse, onUpdateCopy, onForget, onDirty, adapt, textVersion, adaptActions }: JournalTabProps) {
   const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState(base);
   const [guide, setGuide] = useState(baseGuide);
@@ -590,6 +596,8 @@ export function JournalTab({ base, origin, guide: baseGuide, projectCopy, stored
   const [forgetting, setForgetting] = useState(false);
   const [busy, setBusy] = useState(false);
   const guideRef = useRef<HTMLTextAreaElement>(null);
+  // record 0107: what this profile means for the article, open at first when it is not its journal yet
+  const [adaptOpen, setAdaptOpen] = useState(!isCurrent);
   // record 0106: the package for an LLM and its answer
   const [pending, setPending] = useState<ChangedDatum[]>(review.pending);
   const [packageId, setPackageId] = useState(review.packageId);
@@ -603,6 +611,11 @@ export function JournalTab({ base, origin, guide: baseGuide, projectCopy, stored
   const reviewNow: ProfileReview = { pending, ...(packageId ? { packageId } : {}) };
   const edit = (f: (d: JournalProfileFile) => void) => setDraft((cur) => { const d = structuredClone(cur); f(d); return d; });
   const issues = useMemo(() => profileIssues(draft), [draft]);
+  const adaptDraft = useDeferredValue(draft);
+  const adaptation = useMemo(() => {
+    if (profileIssues(adaptDraft).length) return null;
+    try { return adapt(adaptDraft); } catch { return null; }
+  }, [adaptDraft, textVersion, isCurrent]); // eslint-disable-line react-hooks/exhaustive-deps
   // the package's id is kept as soon as the package is made: only what is to be reviewed counts
   const dirty = !sameJson(draft, base) || guide !== baseGuide || !sameJson(pending, review.pending);
   useEffect(() => { onDirty(dirty); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -684,6 +697,8 @@ export function JournalTab({ base, origin, guide: baseGuide, projectCopy, stored
               : <button className="btn quiet" onClick={() => setForgetting(true)}>{t("ui.journal.forget")}</button>)}
           </div>
         </div>
+
+        <AdaptationPanel report={adaptation} articleTitle={articleTitle} open={adaptOpen} onToggle={setAdaptOpen} actions={{ ...adaptActions, onAddTranslation: (l, w) => adaptActions.onAddTranslation(l, w, adaptDraft) }} />
 
         {packing && (
           <div className="journal-package" role="region" aria-label={t("ui.journal.llm.package")}>

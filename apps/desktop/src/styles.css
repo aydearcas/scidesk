@@ -1123,6 +1123,16 @@ input.num { width: 84px; }
 .jf-row.invalid .jf-control input, .jf-row.invalid .jf-control select { border-color: var(--blocking); }
 .jf-error { font-size: 12px; color: var(--blocking); }
 /* record 0106: the package for an LLM and the review of its answer */
+/* record 0107: the adaptation of the article to the journal in the form */
+.adaptation { margin: 0; padding: 8px 20px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 13px; }
+.adaptation > summary { cursor: pointer; padding: 2px 0; }
+.adaptation-type { margin: 4px 0 8px; }
+.adaptation-cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; max-height: 42vh; overflow: auto; padding-bottom: 6px; }
+@media (max-width: 1100px) { .adaptation-cols { grid-template-columns: minmax(0, 1fr); } }
+.adaptation h3 { margin: 0 0 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-3); }
+.adaptation-applied { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.adaptation-tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.adaptation-new { margin-left: 6px; font-size: 11px; vertical-align: 1px; }
 .journal-package { margin: 0; padding: 8px 20px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 13px; }
 .journal-package p { margin: 4px 0; }
 .journal-package ul { margin: 4px 0 6px; padding-left: 18px; }

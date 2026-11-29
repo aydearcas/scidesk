@@ -59,6 +59,7 @@ import { titlePageModel } from "./title-page.ts";
 import { sectionNumberingOf, sectionNumbers, setSectionNumbering, type SectionNumbering } from "./sections.ts";
 import { copyState, knownJournals, newProfile, profileIssues, saveStoredProfile, saveStoredReview, setArticleJournal, storedGuide, storedProfile, storedProfiles, storedReview, writeProjectJournal } from "./journal-profiles.ts";
 import { changedData, journalPackageZip, readJournalResponse } from "./llm-journal.ts";
+import { adaptationReport } from "./adaptation.ts";
 import type { JournalProfileFile, PMNode } from "@scidesk/formats";
 
 const [cmd, dir, ...rest] = process.argv.slice(2);
@@ -128,7 +129,7 @@ async function main() {
     return;
   }
   if (!cmd || !dir) {
-    console.log("usage: scidesk <new|add-article|journal|zotero|table-words|section-numbering|demo|from-word|check|export|import|refs|library|ref-delete|style|authors|recover|ignore|show|comments|history|snapshot|compare|restore> <project folder> …  |  scidesk styles  |  scidesk journals  |  scidesk journal-package <id>  |  scidesk journal-answer <id> <answer>  |  scidesk areas  |  scidesk zotero-collections");
+    console.log("usage: scidesk <new|add-article|journal|adapt|zotero|table-words|section-numbering|demo|from-word|check|export|import|refs|library|ref-delete|style|authors|recover|ignore|show|comments|history|snapshot|compare|restore> <project folder> …  |  scidesk styles  |  scidesk journals  |  scidesk journal-package <id>  |  scidesk journal-answer <id> <answer>  |  scidesk areas  |  scidesk zotero-collections");
     process.exit(2);
   }
   const fs = new NodeFs(dir);
@@ -366,6 +367,36 @@ ${a.folder}: ${r.counts.main}${lim("words")} words in the text (tables ${r.count
       await saveSnapshot(p, folder, "Antes de cambiar de revista", { reason: "before-journal" });
       const r = await setArticleJournal(p, folder, profile, readStyle);
       console.log(`${folder}: ${profile!.journal.title.value} (${profile!.id})${r.styleChanged ? `; style ${art.article.citationStyle.id}` : ""}`);
+      break;
+    }
+    case "adapt": {
+      // record 0107: what a journal means for the article: its own (no id) or another, as a preview
+      const p = await loadProject(fs);
+      const folder = opt("article", "main")!;
+      const art = p.articles.find((a) => a.folder === folder);
+      if (!art) throw new Error(`no article ${folder}`);
+      const key = positional[0] ?? art.article.journal;
+      if (!key) throw new Error("the article has no journal: give one (an id or a .json profile)");
+      let profile: JournalProfileFile | null;
+      if (key.endsWith(".json")) profile = JSON.parse(await readFile(key, "utf8"));
+      else {
+        const entry = JOURNAL_CATALOG.find((j) => j.id === key);
+        profile = (key === art.article.journal ? p.journals.get(key) : undefined)
+          ?? (await storedProfile(new NodeStore(opt("store", appLocalDataDir())!), key)) ?? p.journals.get(key)
+          ?? (entry?.profile ? JSON.parse(await readAsset(`journals/${entry.profile}`)) : null);
+      }
+      if (!profile) throw new Error(`no profile ${key} on this computer, in the project or in SciDesk`);
+      const issues = profileIssues(profile);
+      if (issues.length) throw new Error(`not a valid journal profile: ${issues[0].path} ${issues[0].message}`);
+      const r = adaptationReport(p, folder, profile);
+      const params = (x: Record<string, unknown>) => Object.entries(x).map(([k, v]) => `${k}=${v}`).join(" ");
+      console.log(`${folder}: ${r.journal.title} (${r.journal.id})${r.current ? ", the article's journal" : ", preview"}${r.comparedWith ? `; new = not asked by ${r.comparedWith}` : ""}`);
+      console.log("SciDesk does when exporting:");
+      for (const a of r.applied) console.log(`  ${a.code} ${params(a.params)}`);
+      console.log("What you have to do:");
+      for (const x of r.tasks.filter((x) => !x.ignored)) console.log(`  [${x.level}] ${x.code} ${params(x.params)}${x.fresh ? " (new)" : ""}${x.where ? ` @ ${x.where.path}#${x.where.block}` : ""}`);
+      const ignored = r.tasks.filter((x) => x.ignored).length;
+      if (ignored) console.log(`  (${ignored} marked correct or not applicable)`);
       break;
     }
     case "style": {

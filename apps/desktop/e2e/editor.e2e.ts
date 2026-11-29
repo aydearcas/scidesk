@@ -289,3 +289,25 @@ test("a package for an LLM is made and its answer comes back to the form, to rev
   await expect(page.locator(".journal-banner.to-review")).toContainText("1 dato viene del LLM");
   expect(errors).toEqual([]);
 });
+
+test("the adaptation to a journal: a preview first, then the abstract in English it asks for (record 0107)", async ({ page }) => {
+  const { editor, errors } = await openDemo(page);
+  await page.getByRole("button", { name: "Revista", exact: true }).click();
+  await page.locator(".journal-item", { hasText: "Reumatología Clínica" }).click();
+  const adaptation = page.locator(".adaptation");
+  // before using it: what it would mean, nothing changed yet
+  await expect(adaptation.locator("summary")).toContainText("Si usas esta revista");
+  await expect(adaptation.locator(".adaptation-applied")).toContainText("a doble espacio");
+  await expect(adaptation.locator(".adaptation-tasks")).toContainText("Falta el resumen en inglés");
+  await page.getByRole("button", { name: "Usar en este artículo" }).click();
+  await expect(adaptation.locator("summary")).toContainText("Adaptación de");
+  if (!(await adaptation.evaluate((d) => (d as HTMLDetailsElement).open))) await adaptation.locator("summary").click();
+  await adaptation.getByRole("button", { name: "Añadir el resumen en inglés" }).click();
+  // in the text, with the journal's headings (SciDesk's in English), and the task is gone
+  await expect(editor.locator(".part-abstract h2", { hasText: "Background and objective" })).toBeVisible();
+  await page.getByRole("button", { name: "Revista", exact: true }).click();
+  if (!(await adaptation.evaluate((d) => (d as HTMLDetailsElement).open))) await adaptation.locator("summary").click();
+  await expect(adaptation.locator(".adaptation-tasks")).not.toContainText("Falta el resumen en inglés");
+  await expect(adaptation.locator(".adaptation-tasks")).toContainText("Faltan las palabras clave en inglés");
+  expect(errors).toEqual([]);
+});

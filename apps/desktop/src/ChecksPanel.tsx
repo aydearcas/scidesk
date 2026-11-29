@@ -12,6 +12,18 @@ import { useTranslation } from "react-i18next";
 import { BLIND_REPLACEABLE, defaultBlindReplacement, sectionLabel, type CheckLevel, type CheckReport, type CheckWarning } from "@scidesk/core";
 import { LevelIcon } from "./icons.tsx";
 
+/** The message of a warning, in the interface's language (also for the adaptation report, record 0107). */
+export function useCheckMessage() {
+  const { t, i18n } = useTranslation();
+  const sectionName = (role: string) => sectionLabel(role, i18n.language);
+  return (w: Pick<CheckWarning, "code" | "params">) => t(`checks.${w.code === "no-limits" && !w.params.journal ? "no-journal" : w.code}`, {
+    ...(w.params as Record<string, string>),
+    ...(w.params.role ? { section: sectionName(String(w.params.role)) } : {}),
+    ...(w.params.roles ? { order: String(w.params.roles).split(",").map(sectionName).join(" · ") } : {}),
+    where: w.params.placement === "before-references" ? t("beforeReferences") : "",
+  });
+}
+
 export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, journalSays, showSections = false, onAddSection, onBlind, articleLang }: {
   /** Record 0088: replaces the warning's text in the blinded version (a string), or takes its section to the title page (null). */
   onBlind: (w: CheckWarning, replacement: string | null) => Promise<void>;
@@ -36,6 +48,7 @@ export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, j
   const [showIgnored, setShowIgnored] = useState(false);
   const [showBlinded, setShowBlinded] = useState(false);
   const [replacing, setReplacing] = useState<{ id: string; text: string } | null>(null);
+  const message = useCheckMessage();
   if (!report) return <p className="muted">{t("checksPending")}</p>;
   const { counts, limits } = report;
   const active = report.warnings.filter((w) => !w.ignored);
@@ -45,12 +58,6 @@ export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, j
   const of = (value: number, limit?: number) => (limit !== undefined ? <span className={value > limit ? "over" : ""}>{value} / {limit}</span> : <span>{value}</span>);
   // record 0072: sections by their name in the interface's language
   const sectionName = (role: string) => sectionLabel(role, i18n.language);
-  const message = (w: CheckWarning) => t(`checks.${w.code === "no-limits" && !w.params.journal ? "no-journal" : w.code}`, {
-    ...(w.params as Record<string, string>),
-    ...(w.params.role ? { section: sectionName(String(w.params.role)) } : {}),
-    ...(w.params.roles ? { order: String(w.params.roles).split(",").map(sectionName).join(" · ") } : {}),
-    where: w.params.placement === "before-references" ? t("beforeReferences") : "",
-  });
   const canAdd = (w: CheckWarning) => (w.code === "missing-declaration" || w.code === "missing-section") && !!w.params.role;
   const canGo = (w: CheckWarning) => !!w.where && w.where.path !== "manuscript/abstract.scidoc";
   const place = (w: CheckWarning) => [

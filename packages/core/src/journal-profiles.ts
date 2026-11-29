@@ -6,7 +6,7 @@
 import { stableStringify, validate, type Issue, type JournalProfileFile } from "@scidesk/formats";
 import { sameJson } from "./compose.ts";
 import { JOURNAL_CATALOG, type CatalogJournal } from "./new-article.ts";
-import { saveJson, type Project } from "./project.ts";
+import { saveJson, type ArticleData, type Project } from "./project.ts";
 import type { LocalStore } from "./recovery.ts";
 import { bundledStyle, REUMATOLOGIA_CLINICA } from "./resources.ts";
 
@@ -214,6 +214,18 @@ export interface JournalChange {
 }
 
 /**
+ * Whether making `profile` the article's journal changes its citation style to the journal's:
+ * when SciDesk has that style, the article does not use it yet, and its style was the previous
+ * journal's (or it had no journal). A style the user chose stays.
+ */
+export function styleFollowsJournal(project: Project, art: ArticleData, profile: JournalProfileFile): boolean {
+  const previous = art.article.journal;
+  const oldStyle = previous ? project.journals.get(previous)?.citationStyle.value.id : undefined;
+  const style = profile.citationStyle.value.id;
+  return bundledStyle(style) !== undefined && art.article.citationStyle.id !== style && (!previous || art.article.citationStyle.id === oldStyle);
+}
+
+/**
  * Makes `profile` the target journal of an article: its copy goes to resources/journals/
  * (replacing an older one of the same id), and the article's citation style becomes the
  * journal's when it was the previous journal's (or the article had none); a style the user
@@ -224,10 +236,9 @@ export async function setArticleJournal(project: Project, folder: string, profil
   const art = project.articles.find((a) => a.folder === folder);
   if (!art) throw new Error(`no article ${folder}`);
   const previous = art.article.journal;
-  const oldStyle = previous ? project.journals.get(previous)?.citationStyle.value.id : undefined;
-  if (profile) await writeProjectJournal(project, profile, readStyle);
+  const follow = !!profile && styleFollowsJournal(project, art, profile);
   const style = profile?.citationStyle.value.id;
-  const follow = !!style && bundledStyle(style) !== undefined && art.article.citationStyle.id !== style && (!previous || art.article.citationStyle.id === oldStyle);
+  if (profile) await writeProjectJournal(project, profile, readStyle);
   const article = { ...art.article, journal: profile?.id ?? null, ...(follow ? { citationStyle: { id: style! } } : {}) };
   await saveJson(project, `articles/${folder}/article.json`, article);
   art.article = article;

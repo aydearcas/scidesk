@@ -11,7 +11,7 @@ import { CLOSING_ORDER } from "./section-order.ts";
 export const NEW_ARTICLE_TYPES = ["original", "brief-original", "systematic-review", "narrative-review", "case-report", "letter"] as const;
 
 /** Types written as IMRaD, whose abstract is structured unless the journal says otherwise. */
-const IMRAD = new Set(["original", "brief-original", "systematic-review", "clinical-trial", "observational", "qualitative", "protocol", "guideline", "other"]);
+export const IMRAD = new Set(["original", "brief-original", "systematic-review", "clinical-trial", "observational", "qualitative", "protocol", "guideline", "other"]);
 
 /** The sections of each type, in order; References always closes the body. */
 const TYPE_SECTIONS: Record<string, string[]> = {
@@ -115,6 +115,16 @@ export function articleDocs(opts: NewArticleOptions): { body: PMNode; abstract: 
     ],
   }));
   return { body: { type: "doc", content: body }, abstract: { type: "doc", content: abstract }, plan };
+}
+
+/**
+ * Record 0107: the title and the abstract of an article in one more language (the journal asks
+ * for them), as a new article in that language would have them: an empty title, and the
+ * abstract with the journal's headings and an empty keyword (none for a letter).
+ */
+export function translationBlocks(opts: { lang: string; articleType: string; journal?: JournalProfileFile | null }): { title: PMNode; abstract: PMNode | null } {
+  const { body, abstract } = articleDocs({ title: "", lang: opts.lang, translations: [], articleType: opts.articleType, journal: opts.journal });
+  return { title: body.content!.find((n) => n.type === "title")!, abstract: abstract.content?.[0] ?? null };
 }
 
 // ---------------------------------------------------------------- journals the wizard offers
