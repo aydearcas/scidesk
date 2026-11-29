@@ -36,4 +36,5 @@ export * from "./tracking.ts";
 export * from "./journal-profiles.ts";
 export * from "./llm-journal.ts";
 export * from "./adaptation.ts";
+export * from "./numbers.ts";
 export { stripImageMetadata, exifOrientation } from "./image-metadata.ts";

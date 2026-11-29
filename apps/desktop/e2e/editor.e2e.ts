@@ -108,7 +108,7 @@ test("Ir in the warnings scrolls only the sheet and selects the pending marker (
   await page.keyboard.press(END);
   await page.keyboard.type(" XX", { delay: 15 });
   await page.locator(".desk").evaluate((d) => { d.scrollTop = 0; });
-  await page.getByRole("button", { name: "Ir", exact: true }).first().click();
+  await page.locator(".checks li.check", { hasText: "XX" }).getByRole("button", { name: "Ir", exact: true }).click();
   await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe("XX");
   // nothing but the desk has moved: the title bar is still at the top of the window
   expect(await page.locator(".titlebar").evaluate((t) => t.getBoundingClientRect().top)).toBe(0);

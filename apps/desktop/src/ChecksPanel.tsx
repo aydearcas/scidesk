@@ -59,7 +59,7 @@ export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, j
   // record 0072: sections by their name in the interface's language
   const sectionName = (role: string) => sectionLabel(role, i18n.language);
   const canAdd = (w: CheckWarning) => (w.code === "missing-declaration" || w.code === "missing-section") && !!w.params.role;
-  const canGo = (w: CheckWarning) => !!w.where && w.where.path !== "manuscript/abstract.scidoc";
+  const canGo = (w: CheckWarning) => !!w.where;
   const place = (w: CheckWarning) => [
     w.where?.path === "manuscript/abstract.scidoc" ? t("inAbstract") : w.where && w.where.path !== "manuscript/article.scidoc" ? t("inPart", { path: w.where.path }) : "",
     // record 0089: a figure's text alternative also goes to the journal
@@ -108,7 +108,7 @@ export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, j
   );
 
   // record 0085: the "not cited" of one kind, all at once, when there are several
-  const BULK = ["uncited-reference", "uncited-table", "uncited-figure"] as const;
+  const BULK = ["uncited-reference", "uncited-table", "uncited-figure", "abstract-number", "abstract-translation"] as const;
   const bulk = (list: CheckWarning[]) => BULK.map((code) => {
     const ws = list.filter((w) => w.code === code);
     if (ws.length < 2) return null;

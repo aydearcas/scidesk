@@ -424,7 +424,7 @@ Un panel que se va actualizando mientras escribes. Es la cara del programa y lo 
 - **[MVP]** Límites de palabras del resumen y del texto frente a los de Reumatología Clínica. **[V1]** Todos los límites del perfil de revista: palabras del resumen y del texto, número de palabras clave, de referencias, de figuras, de tablas y de autores, y caracteres del título.
 - **[V1]** Abreviaturas: lista automática, uso antes de definirlas, definidas pero no usadas y definición repetida en el resumen y en el texto. Con ellas se genera la leyenda de cada tabla y figura (5.4).
 - **[MVP]** Tablas, figuras y referencias sin citar. **[V1]** Fuera de orden.
-- **[V1]** **Coherencia de cifras** (R8). El plan dejaba para la versión con IA comprobar que las cifras del resumen coinciden con las de los resultados, pero la mayor parte se hace con reglas:
+- **[V1]** **Coherencia de cifras** (R8). **Hecho el 29/11/2026** (ficha 0108), salvo las cifras de un intervalo lejos de su estimación. El plan dejaba para la versión con IA comprobar que las cifras del resumen coinciden con las de los resultados, pero la mayor parte se hace con reglas:
   - **Aritmética de porcentajes.** En "45/120 (38,5 %)" el programa calcula 37,5 % y avisa. También en las celdas de tabla con formato "n (%)" cuando la columna tiene un total.
   - **Cifras del resumen que no aparecen en el texto ni en las tablas.**
   - **Resumen en español y en inglés con cifras distintas**, igualando antes la coma y el punto decimal.
@@ -883,7 +883,7 @@ Cada parte termina con algo usable, y la 2a prueba el modelo de propuestas antes
 
 ### Fase 3: el proyecto completo y la revista (L)
 - CRediT, contribuciones, carta de presentación, declaraciones y material suplementario con numeración S.
-- Perfiles de revista (catálogo y creación con un paquete para LLM), módulo de adaptación a revista y panel de comprobaciones completo: abreviaturas con la leyenda de cada tabla y figura (R11), coherencia de cifras (R8) y manuscrito cegado (R9). **[Hecho, ficha 0105]** La vista «Revista» con el formulario del perfil, los perfiles del equipo y el cambio de revista de un artículo. **[Hecho, ficha 0106]** El paquete para LLM del perfil de revista. **[Hecho, ficha 0107]** El módulo de adaptación a revista. **[Hecho, fichas 0087 a 0089]** El manuscrito cegado.
+- Perfiles de revista (catálogo y creación con un paquete para LLM), módulo de adaptación a revista y panel de comprobaciones completo: abreviaturas con la leyenda de cada tabla y figura (R11), coherencia de cifras (R8) y manuscrito cegado (R9). **[Hecho, ficha 0105]** La vista «Revista» con el formulario del perfil, los perfiles del equipo y el cambio de revista de un artículo. **[Hecho, ficha 0106]** El paquete para LLM del perfil de revista. **[Hecho, ficha 0107]** El módulo de adaptación a revista. **[Hecho, ficha 0108]** La coherencia de las cifras. **[Hecho, fichas 0087 a 0089]** El manuscrito cegado.
 - Biblioteca vinculada a Zotero. Más estilos (buscador del repositorio CSL), DOI y PMID en línea (opcional), búsqueda en PubMed y Crossref desde el buscador de citas, citas escritas a mano resueltas (R24), EndNote XML y .enw, y verificación de referencias (R10).
 - Idioma por fragmento (R20), búsqueda y reemplazo en todo el proyecto (R22), y cambios desde otro equipo y copias en conflicto (R27).
 - Plantillas PRISMA, CONSORT, STROBE y CARE, y las demás según se necesiten.

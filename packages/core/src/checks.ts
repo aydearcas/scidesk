@@ -10,6 +10,7 @@ import type { ArticleFile, PMNode } from "@scidesk/formats";
 import { blindHandling, blindingWarnings, type BlindHandling } from "./blinding.ts";
 import { citationsOf } from "./citations.ts";
 import { composite, numbering } from "./docx-export.ts";
+import { numberWarnings } from "./numbers.ts";
 import { now, saveJson, type Project } from "./project.ts";
 import { CLOSING_ORDER, headingRole } from "./sections.ts";
 
@@ -19,7 +20,8 @@ export type CheckCode =
   | "authors-limit" | "authors-advised" | "keywords-limit" | "keywords-min" | "title-characters"
   | "pending" | "uncited-table" | "uncited-figure" | "uncited-reference" | "no-limits" | "own-font"
   | "missing-declaration" | "missing-section" | "section-order" | "extra-section"
-  | "blind-author" | "blind-institution" | "blind-city" | "blind-self-citation" | "blind-ethics" | "blind-section" | "blind-file-name";
+  | "blind-author" | "blind-institution" | "blind-city" | "blind-self-citation" | "blind-ethics" | "blind-section" | "blind-file-name"
+  | "percent-mismatch" | "ci-reversed" | "ci-outside" | "p-value" | "abstract-number" | "abstract-translation" | "sample-size";
 
 export interface CheckWarning {
   /** Stable: the same thing gives the same id after any edit elsewhere. */
@@ -255,6 +257,16 @@ export function checkArticle(project: Project, folder: string, live: Record<stri
     };
     visit(file.doc as PMNode, null);
   }
+
+  // ---------------------------------------------------------------- coherence of the figures (R8, record 0108)
+  const partFiles = new Map<PMNode, string>();
+  for (const n of body.content ?? []) {
+    if (n.type !== "tableRef" && n.type !== "figureRef") continue;
+    const part = (n.type === "tableRef" ? tables : figures).get(n.attrs!.id as string);
+    if (part) partFiles.set(part, n.attrs!.src as string);
+  }
+  const firstTable = [...tableNo].find(([, no]) => no === 1)?.[0];
+  for (const w of numberWarnings({ tree, abstract: abstractDoc, tables, partPath: (p) => partFiles.get(p), firstTable, lang: art.article.lang, text: blockText })) add(w);
 
   // ---------------------------------------------------------------- own font or size (record 0047)
   // fragments with a font or size of their own: shown only in the free font mode, sent to
