@@ -21,10 +21,18 @@ export function useCheckMessage() {
     ...(w.params.role ? { section: sectionName(String(w.params.role)) } : {}),
     ...(w.params.roles ? { order: String(w.params.roles).split(",").map(sectionName).join(" · ") } : {}),
     where: w.params.placement === "before-references" ? t("beforeReferences") : "",
+    // record 0109: where an abbreviation is, and what a legend lacks or has left over
+    ...(w.code.startsWith("abbr-") ? {
+      in: w.params.scope === "abstract" ? t("abbr.inAbstract", { lang: w.params.lang }) : t("abbr.inText"),
+      part: t(w.params.kind === "figure" ? "abbr.figure" : "abbr.table", { n: w.params.number }),
+      detail: [w.params.missing ? t("abbr.missing", { list: w.params.missing }) : "", w.params.stale ? t("abbr.stale", { list: w.params.stale }) : ""].filter(Boolean).join("; "),
+    } : {}),
   });
 }
 
-export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, journalSays, showSections = false, onAddSection, onBlind, articleLang }: {
+export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, journalSays, showSections = false, onAddSection, onBlind, onLegend, articleLang }: {
+  /** Record 0109: writes the legend of abbreviations of a table or figure (a new general note, or the one it has). */
+  onLegend: (w: CheckWarning) => void;
   /** Record 0088: replaces the warning's text in the blinded version (a string), or takes its section to the title page (null). */
   onBlind: (w: CheckWarning, replacement: string | null) => Promise<void>;
   /** The article's language, for what the blinded version says instead. */
@@ -69,6 +77,9 @@ export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, j
   const item = (w: CheckWarning) => (
     <li key={w.id} className={`check ${w.level}`}>
       <div className="check-text"><LevelIcon level={w.level} /><span><span className="sr-only">{t(`levels.${w.level}`)}: </span>{message(w)}{place(w) && <span className="muted"> · {place(w)}</span>}</span></div>
+      {w.code === "abbr-legend" && !w.ignored && (
+        <p className="muted small abbr-line">{t("abbr.will", { line: w.params.line })}{w.params.unknown ? ` ${t("abbr.unknown", { list: w.params.unknown })}` : ""}</p>
+      )}
       {w.ignored?.status === "replaced" || w.ignored?.status === "omitted" ? (
         <div className="check-actions">
           <span className="muted">{w.ignored.status === "replaced" ? t("blinding.replacedAs", { text: w.params.match, replacement: w.ignored.replacement }) : t("blinding.omitted")}</span>
@@ -100,6 +111,7 @@ export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, j
             <button className="btn quiet" title={t("blinding.replaceTip")} onClick={() => setReplacing({ id: w.id, text: defaultBlindReplacement(w.code, articleLang) })}>{t("blinding.replaceButton")}</button>
           )}
           {w.code === "blind-section" && <button className="btn quiet" title={t("blinding.omitTip")} onClick={() => void onBlind(w, null)}>{t("blinding.omitButton")}</button>}
+          {w.code === "abbr-legend" && <button className="btn" title={String(w.params.line)} onClick={() => onLegend(w)}>{t(w.params.note ? "abbr.update" : "abbr.add")}</button>}
           <button className="btn quiet" onClick={() => setMarking({ id: w.id, status: "correct", note: "" })}>{t("ignoreAs.correct")}</button>
           <button className="btn quiet" onClick={() => setMarking({ id: w.id, status: "not-applicable", note: "" })}>{t("ignoreAs.not-applicable")}</button>
         </div>
@@ -108,7 +120,7 @@ export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, j
   );
 
   // record 0085: the "not cited" of one kind, all at once, when there are several
-  const BULK = ["uncited-reference", "uncited-table", "uncited-figure", "abstract-number", "abstract-translation"] as const;
+  const BULK = ["uncited-reference", "uncited-table", "uncited-figure", "abstract-number", "abstract-translation", "abbr-undefined", "abbr-unused"] as const;
   const bulk = (list: CheckWarning[]) => BULK.map((code) => {
     const ws = list.filter((w) => w.code === code);
     if (ws.length < 2) return null;
@@ -159,6 +171,24 @@ export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, j
           {counts.sections.map((s, i) => <li key={i} className={s.counted ? "" : "muted"}><span>{s.heading || t("beforeFirstHeading")}</span><span>{s.words}{s.counted ? "" : ` (${t("notCounted")})`}{s.tableWords > 0 && s.counted ? <span className="muted"> {t(counts.tableWordsCounted ? "tableWords.sectionIn" : "tableWords.sectionOut", { count: s.tableWords })}</span> : null}</span></li>)}
         </ul>
       </details>
+      {report.abbreviations.length > 0 && (
+        <details className="abbr-list">
+          <summary>{t("abbr.list", { count: report.abbreviations.length })}</summary>
+          <ul>
+            {report.abbreviations.map((a) => {
+              const at = a.definedAt ?? a.firstUse;
+              return (
+                <li key={a.short}>
+                  <button className="link" disabled={!at} title={t(a.definedAt ? "abbr.goDefinition" : "abbr.goUse")}
+                    onClick={() => at && onGo({ id: `abbr:${a.short}`, code: "abbr-undefined", level: "info", params: {}, where: at })}><b>{a.short}</b></button>
+                  <span className={a.long ? "" : "muted"}>{a.long ?? t("abbr.undefined")}{a.guessed && <span className="muted"> · {t("abbr.guessed")}</span>}</span>
+                  <span className="muted">{t("abbr.uses", { count: a.uses })}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      )}
       {active.length === 0 ? <p className="muted">{t("noWarnings")}</p> : (["blocking", "review", "info"] as CheckLevel[]).map((level) => {
         const list = active.filter((w) => w.level === level);
         return list.length ? (

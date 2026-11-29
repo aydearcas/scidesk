@@ -614,6 +614,30 @@ export function addNote(state: EditorState, dispatch: (tr: Transaction) => void,
   return true;
 }
 
+/**
+ * Record 0109: the legend of abbreviations of a table or figure: the text of its note `noteId`,
+ * or a new general note at its end; one undo step. Gives whether the part was found.
+ */
+export function setLegendNote(editor: Editor, partId: string, noteId: string | null, text: string): boolean {
+  const { state } = editor;
+  let at = -1;
+  state.doc.forEach((n, offset) => { if (PART_TYPES.has(n.type.name) && n.attrs.id === partId) at = offset; });
+  if (at < 0) return false;
+  const part = state.doc.nodeAt(at)!;
+  const tr = state.tr;
+  let notePos = -1;
+  if (noteId) part.forEach((c, offset) => { if (c.attrs.id === noteId && /^(table|figure)Note$/.test(c.type.name)) notePos = at + 1 + offset; });
+  if (notePos >= 0) {
+    const note = tr.doc.nodeAt(notePos)!;
+    tr.replaceWith(notePos + 1, notePos + 1 + note.content.size, state.schema.text(text));
+  } else {
+    const type = state.schema.nodes[part.type.name === "tablePart" ? "tableNote" : "figureNote"];
+    tr.insert(at + part.nodeSize - 1, type.create({ id: newId("n"), kind: "general", lang: null }, state.schema.text(text)));
+  }
+  editor.view.dispatch(tr.scrollIntoView());
+  return true;
+}
+
 /** Sets attributes of the part with this id (alt text, credit, licence), as one undo step. */
 export function setPartAttrs(editor: Editor, id: string, attrs: Record<string, unknown>) {
   let at = -1;

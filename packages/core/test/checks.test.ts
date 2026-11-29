@@ -49,18 +49,19 @@ describe("checks", () => {
     expect(refs.counted).toBe(false);
     expect(r.counts.main).toBe(r.counts.sections.filter((s) => s.counted).reduce((a, s) => a + s.words, 0));
     expect(r.counts.main).toBeGreaterThan(2000);
-    expect(r.warnings.map((w) => [w.level, w.id, w.params.value, w.params.limit])).toEqual([["blocking", "references-limit", 37, 30], ["blocking", "missing-declaration:ai-use", undefined, undefined]]);
+    // the abbreviations (record 0109) have their own tests
+    expect(r.warnings.filter((w) => !w.code.startsWith("abbr-")).map((w) => [w.level, w.id, w.params.value, w.params.limit])).toEqual([["blocking", "references-limit", 37, 30], ["blocking", "missing-declaration:ai-use", undefined, undefined]]);
     // stricter limits: every one of them shows
     const prof = structuredClone(p.journals.get("reumatologia-clinica")!);
     const original = prof.articleTypes.find((t) => t.articleType === "original")!;
     original.limits = { ...original.limits, words: { value: 2000, source: "guide" }, abstractWords: { value: 150, source: "guide" }, tables: { value: 1, source: "guide" }, titleCharacters: { value: 100, source: "guide" }, keywords: { value: 5, source: "guide" } };
     p.journals.set("reumatologia-clinica", prof);
-    expect(ids(checkArticle(p, "main")).sort()).toEqual(["abstract-word-limit:es", "keywords-limit:es", "missing-declaration:ai-use", "references-limit", "tables-limit", "title-characters", "word-limit"]);
+    expect(ids(checkArticle(p, "main")).filter((id) => !id.startsWith("abbr-")).sort()).toEqual(["abstract-word-limit:es", "keywords-limit:es", "missing-declaration:ai-use", "references-limit", "tables-limit", "title-characters", "word-limit"]);
   });
 
   it("says when the journal has no limits for the article type", async () => {
     const { p } = await kneeOa("narrative-review");
-    expect(checkArticle(p, "main").warnings.map((w) => [w.level, w.code])).toEqual([["blocking", "missing-declaration"], ["info", "no-limits"]]);
+    expect(checkArticle(p, "main").warnings.filter((w) => !w.code.startsWith("abbr-")).map((w) => [w.level, w.code])).toEqual([["blocking", "missing-declaration"], ["info", "no-limits"]]);
   });
 
   it("finds pending markers everywhere, with ids that survive edits elsewhere; ignoring and restoring them", async () => {

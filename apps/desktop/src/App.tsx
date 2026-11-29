@@ -25,7 +25,7 @@ import { citationLabels, extensions, findStep, hooks, partInfo, refreshCitationL
 import { numberable, setSectionNumberStyle } from "./section-numbers.ts";
 import { addSection, addSubsection, canMoveSection, childIndexAt, headingIndex, moveSection, moveSectionTo, removeHeading, roleOfNode, setSectionRole, topHeadings } from "./sections-edit.ts";
 import { FindBar } from "./FindBar.tsx";
-import { addNote, blockInsertPos, clearImages, partAround, partContext, placed, relabel, setAlign, setPartAttrs } from "./parts.ts";
+import { addNote, blockInsertPos, clearImages, partAround, partContext, placed, relabel, setAlign, setLegendNote, setPartAttrs } from "./parts.ts";
 import { cellInfo, TableContextBar, TableTabView, UnplacedTableTab, type CellInfo, type PasteNotice, type TableCommand } from "./TableTab.tsx";
 import { AuthorsDialog, type Tab as AuthorsTab } from "./AuthorsDialog.tsx";
 import { ChecksPanel } from "./ChecksPanel.tsx";
@@ -888,6 +888,13 @@ export function App() {
     if (!goToBlock(w.where.block)) selectNode((n) => /^(table|figure)(Ref|Part)$/.test(n.type.name) && n.attrs.src === w.where!.path);
     // a pending marker: selected, ready to be typed over (phase 1 test)
     else if (w.code === "pending" && typeof w.params.marker === "string") selectMarker(w.where.block, w.params.marker);
+  };
+  /** Record 0109: the legend of abbreviations of a table or figure, written in its notes (one undo step). */
+  const writeLegend = (w: CheckWarning) => {
+    if (!editor) return;
+    if (!setLegendNote(editor, String(w.params.part), w.params.note ? String(w.params.note) : null, String(w.params.line))) return;
+    openTab(docTab);
+    setMessage(t("abbr.written", { part: t(w.params.kind === "figure" ? "abbr.figure" : "abbr.table", { n: w.params.number }) }));
   };
   const selectMarker = (block: string, marker: string) => {
     if (!editor) return;
@@ -2861,6 +2868,7 @@ export function App() {
             </div>
             <div className="right-body">
               {rightTab === "warnings" && <ChecksPanel report={report} onGo={goTo} onIgnore={ignore} onRestore={restore} showSections={showSections} onBlind={blind} articleLang={article?.article.lang ?? "es"}
+                onLegend={writeLegend}
                 onAddSection={(role) => { if (editor && article) { openTab(docTab); addSection(editor, role, article.article.lang); } }}
                 onTableWords={tableWords} journalSays={(article?.article.journal ? project?.journals.get(article.article.journal)?.articleTypes.find((x) => x.articleType === article.article.articleType)?.limits.wordsIncludeTables?.value : null) ?? null} />}
               {rightTab === "review" && <ReviewPanel board={roundList && (roundList.list.length || roundList.unnoted) ? <RoundBoard rounds={roundList.list} boards={boards} unnoted={roundList.unnoted} people={roundPeople} actions={roundActions} /> : null} awaited={awaited} copies={orderedCopies.map((c) => ({ file: c.file, name: c.name, set: c.set, shown: !copyList!.hidden.includes(c.file) }))} states={proposalView} proposalActions={proposalActions} onImport={importReturnedCopy} threads={commentThreads} active={activeComment} comment={commentActions}

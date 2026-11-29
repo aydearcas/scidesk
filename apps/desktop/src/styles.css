@@ -510,6 +510,11 @@ ins { color: var(--ins); text-decoration: underline; } del { color: var(--del); 
 .check-text .level-icon { margin-top: 2px; }
 .check-actions { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 .check-actions input { flex: 1; min-width: 100px; }
+/* record 0109: the legend a table or figure would get, and the list of abbreviations */
+.abbr-line { margin: 0 0 0 22px; overflow-wrap: anywhere; }
+.abbr-list ul { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.abbr-list li { display: grid; grid-template-columns: minmax(48px, auto) 1fr auto; gap: 6px; align-items: baseline; }
+.abbr-list li .link { text-align: left; padding: 0; }
 .check-actions.blind-replace input { flex-basis: 100%; }
 .check-actions .btn { height: 26px; font-size: 12px; }
 /* record 0085: every "not cited" of a kind at once */

@@ -10,6 +10,7 @@ import type { ArticleFile, PMNode } from "@scidesk/formats";
 import { blindHandling, blindingWarnings, type BlindHandling } from "./blinding.ts";
 import { citationsOf } from "./citations.ts";
 import { composite, numbering } from "./docx-export.ts";
+import { abbreviationReport, type AbbreviationEntry } from "./abbreviations.ts";
 import { numberWarnings } from "./numbers.ts";
 import { now, saveJson, type Project } from "./project.ts";
 import { CLOSING_ORDER, headingRole } from "./sections.ts";
@@ -21,7 +22,8 @@ export type CheckCode =
   | "pending" | "uncited-table" | "uncited-figure" | "uncited-reference" | "no-limits" | "own-font"
   | "missing-declaration" | "missing-section" | "section-order" | "extra-section"
   | "blind-author" | "blind-institution" | "blind-city" | "blind-self-citation" | "blind-ethics" | "blind-section" | "blind-file-name"
-  | "percent-mismatch" | "ci-reversed" | "ci-outside" | "p-value" | "abstract-number" | "abstract-translation" | "sample-size";
+  | "percent-mismatch" | "ci-reversed" | "ci-outside" | "p-value" | "abstract-number" | "abstract-translation" | "sample-size"
+  | "abbr-undefined" | "abbr-before" | "abbr-repeated" | "abbr-unused" | "abbr-legend";
 
 export interface CheckWarning {
   /** Stable: the same thing gives the same id after any edit elsewhere. */
@@ -64,6 +66,8 @@ export interface CheckReport {
   };
   /** The limits that apply (journal profile, article type), for showing "1234 / 3000". */
   limits: Record<string, number>;
+  /** Record 0109: the article's abbreviations, with their long form and where. */
+  abbreviations: AbbreviationEntry[];
 }
 
 /** Why an article is not ready to submit yet, by the checks (record 0054). */
@@ -268,6 +272,10 @@ export function checkArticle(project: Project, folder: string, live: Record<stri
   const firstTable = [...tableNo].find(([, no]) => no === 1)?.[0];
   for (const w of numberWarnings({ tree, abstract: abstractDoc, tables, partPath: (p) => partFiles.get(p), firstTable, lang: art.article.lang, text: blockText })) add(w);
 
+  // ---------------------------------------------------------------- abbreviations (R11, record 0109)
+  const abbreviations = abbreviationReport({ tree, abstract: abstractDoc, partPath: (p) => partFiles.get(p), numbers: new Map([...tableNo, ...figureNo]), lang: art.article.lang, text: blockText });
+  for (const w of abbreviations.warnings) add(w);
+
   // ---------------------------------------------------------------- own font or size (record 0047)
   // fragments with a font or size of their own: shown only in the free font mode, sent to
   // the coauthors and never to the journal; "Adapt to the journal" removes them
@@ -318,6 +326,7 @@ export function checkArticle(project: Project, folder: string, live: Record<stri
       tables: tables.size, figures: figures.size, authors,
     },
     limits,
+    abbreviations: abbreviations.list,
   };
 }
 

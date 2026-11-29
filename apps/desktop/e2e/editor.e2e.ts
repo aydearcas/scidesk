@@ -311,3 +311,16 @@ test("the adaptation to a journal: a preview first, then the abstract in English
   await expect(adaptation.locator(".adaptation-tasks")).toContainText("Faltan las palabras clave en inglés");
   expect(errors).toEqual([]);
 });
+
+test("a figure without the legend of its abbreviations gets it from the warning (record 0109)", async ({ page }) => {
+  const { editor, errors } = await openDemo(page);
+  const warning = page.locator(".checks li.check", { hasText: "figura 1: falta en su leyenda DAS28-VSG" });
+  await expect(warning.locator(".abbr-line")).toContainText("DAS28-VSG: índice de actividad");
+  await warning.getByRole("button", { name: "Añadir la leyenda" }).click();
+  await expect(editor.locator(".part-figure .figureNote")).toContainText("DAS28-VSG: índice de actividad en 28 articulaciones");
+  await expect(page.locator(".checks li.check", { hasText: "figura 1: falta" })).toHaveCount(0);
+  // the list of the article's abbreviations
+  await page.locator(".abbr-list summary").click();
+  await expect(page.locator(".abbr-list")).toContainText("DAS28-VSG");
+  expect(errors).toEqual([]);
+});
