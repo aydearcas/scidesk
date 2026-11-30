@@ -22,6 +22,19 @@ export function useCheckMessage() {
     ...(w.params.roles ? { order: String(w.params.roles).split(",").map(sectionName).join(" · ") } : {}),
     where: w.params.placement === "before-references" ? t("beforeReferences") : "",
     // record 0109: where an abbreviation is, and what a legend lacks or has left over
+    // record 0110: the numeric format and the order of tables and figures
+    ...(FORMAT.has(w.code) || ORDER.has(w.code) ? {
+      context: w.code === "decimal-separator" ? (String(w.params.lang).startsWith("en") ? "en" : "")
+        : w.code === "part-order" ? String(w.params.side) : w.code === "xref-by-hand" ? (w.params.target ? "" : "missing")
+        : w.code === "part-before-citation" ? "" : String(w.params.feature),
+      in: w.params.scope === "abstract" ? t("fmt.inAbstract", { lang: w.params.lang }) : w.params.scope === "table" ? t("fmt.inTable", { n: w.params.number })
+        : w.params.scope === "figure" ? t("fmt.inFigure", { n: w.params.number }) : t("fmt.inText"),
+      foundName: t(`fmt.forms.${w.params.feature}.${w.params.found}`, { defaultValue: String(w.params.found ?? "") }),
+      expectedName: t(`fmt.forms.${w.params.feature}.${w.params.expected}`, { defaultValue: String(w.params.expected ?? "") }),
+      joiner: String(w.params.lang ?? "").startsWith("en") ? "to" : "a",
+      part: t(w.params.kind === "figure" ? "abbr.figure" : "abbr.table", { n: w.params.number }),
+      otherPart: t(w.params.kind === "figure" ? "abbr.figure" : "abbr.table", { n: w.params.other }),
+    } : {}),
     ...(w.code.startsWith("abbr-") ? {
       in: w.params.scope === "abstract" ? t("abbr.inAbstract", { lang: w.params.lang }) : t("abbr.inText"),
       part: t(w.params.kind === "figure" ? "abbr.figure" : "abbr.table", { n: w.params.number }),
@@ -30,7 +43,17 @@ export function useCheckMessage() {
   });
 }
 
-export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, journalSays, showSections = false, onAddSection, onBlind, onLegend, articleLang }: {
+/** Record 0110: the checks of the numeric format, which "Correct" writes like the rest, and of the order. */
+const FORMAT = new Set(["decimal-separator", "p-format", "unit-space", "ci-format"]);
+const ORDER = new Set(["part-order", "part-before-citation", "xref-by-hand"]);
+
+export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, journalSays, showSections = false, onAddSection, onBlind, onLegend, onFormat, onXref, onMove, articleLang }: {
+  /** Record 0110: writes the numbers of these warnings like the rest of the article, in one step. */
+  onFormat: (ws: CheckWarning[]) => void;
+  /** Record 0110: turns these numbers written by hand into cross-references, in one step. */
+  onXref: (ws: CheckWarning[]) => void;
+  /** Record 0110: takes the warning's table or figure after its first citation. */
+  onMove: (w: CheckWarning) => void;
   /** Record 0109: writes the legend of abbreviations of a table or figure (a new general note, or the one it has). */
   onLegend: (w: CheckWarning) => void;
   /** Record 0088: replaces the warning's text in the blinded version (a string), or takes its section to the title page (null). */
@@ -112,6 +135,9 @@ export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, j
           )}
           {w.code === "blind-section" && <button className="btn quiet" title={t("blinding.omitTip")} onClick={() => void onBlind(w, null)}>{t("blinding.omitButton")}</button>}
           {w.code === "abbr-legend" && <button className="btn" title={String(w.params.line)} onClick={() => onLegend(w)}>{t(w.params.note ? "abbr.update" : "abbr.add")}</button>}
+          {FORMAT.has(w.code) && w.params.fixable === 1 && <button className="btn" title={t("fmt.fixTip", { count: Number(w.params.count) })} onClick={() => onFormat([w])}>{t("fmt.fix")}</button>}
+          {(w.code === "part-order" || w.code === "part-before-citation") && w.params.after && <button className="btn" onClick={() => onMove(w)}>{t("order.move")}</button>}
+          {w.code === "xref-by-hand" && w.params.target && <button className="btn" title={String(w.params.caption)} onClick={() => onXref([w])}>{t("order.xref")}</button>}
           <button className="btn quiet" onClick={() => setMarking({ id: w.id, status: "correct", note: "" })}>{t("ignoreAs.correct")}</button>
           <button className="btn quiet" onClick={() => setMarking({ id: w.id, status: "not-applicable", note: "" })}>{t("ignoreAs.not-applicable")}</button>
         </div>
@@ -120,7 +146,9 @@ export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, j
   );
 
   // record 0085: the "not cited" of one kind, all at once, when there are several
-  const BULK = ["uncited-reference", "uncited-table", "uncited-figure", "abstract-number", "abstract-translation", "abbr-undefined", "abbr-unused"] as const;
+  const BULK = ["uncited-reference", "uncited-table", "uncited-figure", "abstract-number", "abstract-translation", "abbr-undefined", "abbr-unused",
+    "decimal-separator", "p-format", "unit-space", "ci-format", "xref-by-hand"] as const;
+  const fixable = (ws: CheckWarning[]) => ws.filter((w) => w.params.fixable === 1);
   const bulk = (list: CheckWarning[]) => BULK.map((code) => {
     const ws = list.filter((w) => w.code === code);
     if (ws.length < 2) return null;
@@ -136,6 +164,8 @@ export function ChecksPanel({ report, onGo, onIgnore, onRestore, onTableWords, j
           </form>
         ) : (
           <div className="check-actions">
+            {FORMAT.has(code) && fixable(ws).length > 0 && <button className="btn" onClick={() => onFormat(fixable(ws))}>{t("fmt.fixAll", { count: fixable(ws).length })}</button>}
+            {code === "xref-by-hand" && ws.some((w) => w.params.target) && <button className="btn" onClick={() => onXref(ws.filter((w) => w.params.target))}>{t("order.xrefAll", { count: ws.filter((w) => w.params.target).length })}</button>}
             <button className="btn quiet" onClick={() => setMarking({ id: key, status: "correct", note: "" })}>{t("ignoreAllAs.correct", { count: ws.length })}</button>
             <button className="btn quiet" onClick={() => setMarking({ id: key, status: "not-applicable", note: "" })}>{t("ignoreAllAs.not-applicable", { count: ws.length })}</button>
           </div>

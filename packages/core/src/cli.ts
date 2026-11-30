@@ -216,7 +216,8 @@ async function main() {
         console.log(`
 ${a.folder}: ${r.counts.main}${lim("words")} words in the text (tables ${r.counts.tableWords}, ${r.counts.tableWordsCounted ? "counted" : "not counted"} by ${r.counts.tableWordsBy}); abstract ${r.counts.abstract.map((x) => `${x.lang} ${x.words}${lim("abstractWords")}`).join(", ") || "-"}; ${r.counts.references}${lim("references")} references, ${r.counts.tables} tables, ${r.counts.figures} figures`);
         for (const s of r.counts.sections) console.log(`    ${String(s.words).padStart(5)}  ${s.heading || "(before the first heading)"}${s.counted ? "" : "  (not counted)"}`);
-        for (const w of r.warnings.filter((x) => !x.ignored)) console.log(`  ${w.level.padEnd(8)} ${w.id}  ${JSON.stringify(w.params)}`);
+        // record 0110: the blocks of a numeric format warning are for the editor's "Correct"
+        for (const w of r.warnings.filter((x) => !x.ignored)) console.log(`  ${w.level.padEnd(8)} ${w.id}  ${JSON.stringify(w.params, (k, v) => (k === "blocks" ? undefined : v))}`);
         const ignored = r.warnings.filter((x) => x.ignored).length;
         if (ignored) console.log(`  (${ignored} ignored)`);
         // record 0061: the words the dictionaries do not know, as the editor underlines them

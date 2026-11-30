@@ -324,3 +324,19 @@ test("a figure without the legend of its abbreviations gets it from the warning 
   await expect(page.locator(".abbr-list")).toContainText("DAS28-VSG");
   expect(errors).toEqual([]);
 });
+
+test("a number glued to its unit is corrected, and a table number written by hand becomes a cross-reference (record 0110)", async ({ page }) => {
+  const { errors } = await openDemo(page);
+  await methods(page).click();
+  await page.keyboard.type("Recibieron 15mg semanales; véase la tabla 1.", { delay: 10 });
+  const unit = page.locator(".checks li.check", { hasText: "pegada a su unidad" });
+  await unit.getByRole("button", { name: "Corregir" }).click();
+  await expect.poll(() => methods(page).evaluate((e) => e.textContent)).toContain("15 mg");
+  await expect(unit).toHaveCount(0);
+  const byHand = page.locator(".checks li.check", { hasText: "«tabla 1» está escrito a mano" });
+  await expect(byHand).toContainText("Características basales");
+  await byHand.getByRole("button", { name: "Convertir en referencia cruzada" }).click();
+  await expect(methods(page).locator(".xref")).toHaveText("1");
+  await expect(byHand).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

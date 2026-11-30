@@ -59,6 +59,7 @@ import { NewArticle, type NewArticleChoice } from "./NewArticle.tsx";
 import { forgetRecent, loadRecent, PREVIEW_PLACE, rememberProject, roundOf, updateRecentArticle, type RecentArticle, type RecentProject } from "./recent.ts";
 import { setJournalTableStyle } from "./table-lines.ts";
 import { partDrag } from "./part-drag.ts";
+import { fixNumberFormat, handToXref, movePartAfter } from "./format-fix.ts";
 import { insertPageBreak } from "./page-break.ts";
 import { landscapeState, landscapeText, refreshLandscapeLabels, setLandscape } from "./landscape.ts";
 import { revealIn, scrollerOf } from "./reveal.ts";
@@ -895,6 +896,25 @@ export function App() {
     if (!setLegendNote(editor, String(w.params.part), w.params.note ? String(w.params.note) : null, String(w.params.line))) return;
     openTab(docTab);
     setMessage(t("abbr.written", { part: t(w.params.kind === "figure" ? "abbr.figure" : "abbr.table", { n: w.params.number }) }));
+  };
+  /** Record 0110: numbers written like the rest of the article, in one step. */
+  const fixFormat = (ws: CheckWarning[]) => {
+    if (!editor) return;
+    const n = fixNumberFormat(editor, ws);
+    if (n) { openTab(docTab); setMessage(t("fmt.fixed", { count: n })); }
+  };
+  /** Record 0110: numbers of tables and figures written by hand, made cross-references in one step. */
+  const makeXrefs = (ws: CheckWarning[]) => {
+    if (!editor) return;
+    const n = handToXref(editor, ws);
+    if (n) { openTab(docTab); setMessage(t("order.xrefMade", { count: n })); }
+  };
+  /** Record 0110: a table or figure taken after its first citation. */
+  const moveAfterCitation = (w: CheckWarning) => {
+    if (!editor || !movePartAfter(editor, String(w.params.part), String(w.params.after))) return;
+    openTab(docTab);
+    goToPart(String(w.params.part));
+    setMessage(t("order.moved", { part: t(w.params.kind === "figure" ? "abbr.figure" : "abbr.table", { n: w.params.number }) }));
   };
   const selectMarker = (block: string, marker: string) => {
     if (!editor) return;
@@ -2868,7 +2888,7 @@ export function App() {
             </div>
             <div className="right-body">
               {rightTab === "warnings" && <ChecksPanel report={report} onGo={goTo} onIgnore={ignore} onRestore={restore} showSections={showSections} onBlind={blind} articleLang={article?.article.lang ?? "es"}
-                onLegend={writeLegend}
+                onLegend={writeLegend} onFormat={fixFormat} onXref={makeXrefs} onMove={moveAfterCitation}
                 onAddSection={(role) => { if (editor && article) { openTab(docTab); addSection(editor, role, article.article.lang); } }}
                 onTableWords={tableWords} journalSays={(article?.article.journal ? project?.journals.get(article.article.journal)?.articleTypes.find((x) => x.articleType === article.article.articleType)?.limits.wordsIncludeTables?.value : null) ?? null} />}
               {rightTab === "review" && <ReviewPanel board={roundList && (roundList.list.length || roundList.unnoted) ? <RoundBoard rounds={roundList.list} boards={boards} unnoted={roundList.unnoted} people={roundPeople} actions={roundActions} /> : null} awaited={awaited} copies={orderedCopies.map((c) => ({ file: c.file, name: c.name, set: c.set, shown: !copyList!.hidden.includes(c.file) }))} states={proposalView} proposalActions={proposalActions} onImport={importReturnedCopy} threads={commentThreads} active={activeComment} comment={commentActions}

@@ -12,6 +12,8 @@ import { citationsOf } from "./citations.ts";
 import { composite, numbering } from "./docx-export.ts";
 import { abbreviationReport, type AbbreviationEntry } from "./abbreviations.ts";
 import { numberWarnings } from "./numbers.ts";
+import { numberFormatWarnings } from "./number-format.ts";
+import { orderWarnings } from "./part-order.ts";
 import { now, saveJson, type Project } from "./project.ts";
 import { CLOSING_ORDER, headingRole } from "./sections.ts";
 
@@ -23,7 +25,8 @@ export type CheckCode =
   | "missing-declaration" | "missing-section" | "section-order" | "extra-section"
   | "blind-author" | "blind-institution" | "blind-city" | "blind-self-citation" | "blind-ethics" | "blind-section" | "blind-file-name"
   | "percent-mismatch" | "ci-reversed" | "ci-outside" | "p-value" | "abstract-number" | "abstract-translation" | "sample-size"
-  | "abbr-undefined" | "abbr-before" | "abbr-repeated" | "abbr-unused" | "abbr-legend";
+  | "abbr-undefined" | "abbr-before" | "abbr-repeated" | "abbr-unused" | "abbr-legend"
+  | "decimal-separator" | "p-format" | "unit-space" | "ci-format" | "part-order" | "part-before-citation" | "xref-by-hand";
 
 export interface CheckWarning {
   /** Stable: the same thing gives the same id after any edit elsewhere. */
@@ -275,6 +278,12 @@ export function checkArticle(project: Project, folder: string, live: Record<stri
   // ---------------------------------------------------------------- abbreviations (R11, record 0109)
   const abbreviations = abbreviationReport({ tree, abstract: abstractDoc, partPath: (p) => partFiles.get(p), numbers: new Map([...tableNo, ...figureNo]), lang: art.article.lang, text: blockText });
   for (const w of abbreviations.warnings) add(w);
+
+  // ---------------------------------------------------------------- numeric format and order (record 0110)
+  for (const w of numberFormatWarnings({ tree, abstract: abstractDoc, partPath: (p) => partFiles.get(p), numbers: new Map([...tableNo, ...figureNo]), lang: art.article.lang, text: blockText })) add(w);
+  const fmt = journal?.manuscriptFormat;
+  const inText = { tables: fmt?.tables?.value !== "end", figures: !fmt?.figureCaptionsList?.value };
+  for (const w of orderWarnings({ tree, tableNo, figureNo, inText, partPath: (p) => partFiles.get(p), text: blockText })) add(w);
 
   // ---------------------------------------------------------------- own font or size (record 0047)
   // fragments with a font or size of their own: shown only in the free font mode, sent to

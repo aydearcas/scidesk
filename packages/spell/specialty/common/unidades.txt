@@ -1,0 +1,61 @@
+# Units written the same in Spanish and English, as the SI and clinical journals write them
+# after a number ("5 mg", "120 mmHg"). Written for SciDesk (record 0110): the numeric format
+# checks put a space between a number and its unit, and the unit alone must not be underlined.
+# Units in capitals (UI, IU) are abbreviations, which the checker does not look at.
+
+# Mass and amount of substance
+mg
+µg
+μg
+mcg
+ng
+pg
+kg
+mmol
+µmol
+μmol
+nmol
+pmol
+mEq
+mOsm
+kDa
+
+# Volume and length
+mL
+ml
+dL
+dl
+µL
+μL
+mm
+cm
+km
+nm
+µm
+μm
+
+# Time, frequency and rates
+ms
+min
+Hz
+kHz
+MHz
+lpm
+rpm
+bpm
+
+# Pressure, energy and radiation
+mmHg
+kPa
+kcal
+Gy
+mGy
+cGy
+mSv
+MBq
+Bq
+kV
+mA
+mW
+dB
+ppm
